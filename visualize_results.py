@@ -13,7 +13,6 @@ so they can later be toggled individually via CLI flags.
 from __future__ import annotations
 
 import argparse
-from io import StringIO
 import json
 from pathlib import Path
 
@@ -31,6 +30,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import FancyArrowPatch, Patch
 from monty.json import MontyDecoder
 from pymatgen.analysis.magnetism.analyzer import CollinearMagneticStructureAnalyzer
+from pymatgen.io.vampire import VampireOutput
 
 PROJECT = "dft_pipeline2"
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
@@ -111,15 +111,36 @@ def load_exchange_doc(db_id: str | None) -> dict:
     return raw, flow.db_ids
 
 
+def load_vampire_output(doc: dict) -> VampireOutput:
+    """Return the VAMPIRE temperature scan stored in the exchange document."""
+    # Pydantic stores the dataclass as its plain fields, without "@class".
+    return VampireOutput(**doc["vampire_output"])
+
+
+def scan_table(vampire_output: VampireOutput) -> pd.DataFrame:
+    """Return the scan as columns T, m_total, m_<material id>, X_x, X_y, X_z, X_m."""
+    table = {"T": vampire_output.temperature, "m_total": vampire_output.magnetisation}
+    for material_id, magnetisation in enumerate(
+        vampire_output.material_magnetisation, start=1
+    ):
+        table[f"m_{material_id}"] = magnetisation
+    for axis, susceptibility in zip(
+        "xyz", vampire_output.susceptibility_components, strict=True
+    ):
+        table[f"X_{axis}"] = susceptibility
+    table["X_m"] = vampire_output.susceptibility
+    return pd.DataFrame(table)
+
+
 def material_moments(doc: dict) -> dict[int, tuple[str, str, float]]:
     """Per-material saturation moments M_sat that Vampire normalizes to.
 
     Vampire outputs the mean magnetization *length*, i.e. M/M_sat, where each
-    material's M_sat is its atomic spin moment. This mirrors atomate2's
-    ``VampireCaller._create_mat``: one material per (sublattice, spin sign)
+    material's M_sat is its atomic spin moment. This mirrors pymatgen's
+    ``pymatgen.io.vampire``: one material per (sublattice, spin sign)
     group, with the moment taken as ``|magmom|`` of a representative site.
 
-    Like the caller, this reads the ground state ``magnetic_structures[0]``
+    Like atomate2's ``VampireMaker``, this reads the ground state ``magnetic_structures[0]``
     (magnetic ions only), which is what ``sublattice_ids`` is indexed against -
     ``structures`` retains the nonmagnetic ions and does not line up.
 
@@ -155,18 +176,18 @@ def plot_magnetization(doc: dict, outdir: Path, save_df=False) -> None:
         print("Exchange doc has no vampire output; skipping magnetization plot.")
         return
 
-    vout = MontyDecoder().process_decoded(doc["vampire_output"])
-    df = pd.read_json(StringIO(vout.parsed_out))
+    vout = load_vampire_output(doc)
+    df = scan_table(vout)
     if save_df:
         out = outdir / "magnetization.csv"
         df.to_csv(out, index=False)
         print(f"Wrote {out}")
-    tc = vout.critical_temp
+    tc = doc["critical_temperature"]
     moments = material_moments(doc)
 
     fig, ax = plt.subplots(figsize=(6, 4))
     ax.plot(df["T"], df["m_total"], color=SERIES_COLORS[0], lw=2, label="total")
-    for i in range(vout.nmats):
+    for i in range(len(vout.material_magnetisation)):
         mat_id = i + 1
         if mat_id in moments:
             element, spin, m_s = moments[mat_id]
@@ -203,20 +224,19 @@ def plot_magnetization(doc: dict, outdir: Path, save_df=False) -> None:
 
 
 def plot_susceptibility(doc: dict, outdir: Path) -> None:
-    """Plot the Vampire susceptibility curves; the peak of chi marks T_c.
+    """Plot the Vampire susceptibility curves with the critical temperature marked.
 
-    Mirrors ``plot_magnetization``: the mean susceptibility X_m is the bold
-    curve and X_x/X_y/X_z its spatial components. The critical temperature is
-    defined as the temperature of the X_m maximum, so the T_c line falls on the
-    peak by construction.
+    Mirrors ``plot_magnetization``: the susceptibility of the magnetisation
+    length X_m is the bold curve and X_x/X_y/X_z its spatial components. T_c
+    comes from the steepest drop of the sublattice magnetisation, not from the
+    chi peak, so the two give an independent check on each other.
     """
     if not doc.get("vampire_output"):
         print("Exchange doc has no vampire output; skipping susceptibility plot.")
         return
 
-    vout = MontyDecoder().process_decoded(doc["vampire_output"])
-    df = pd.read_json(StringIO(vout.parsed_out))
-    tc = vout.critical_temp
+    df = scan_table(load_vampire_output(doc))
+    tc = doc["critical_temperature"]
 
     fig, ax = plt.subplots(figsize=(6, 4))
     ax.plot(df["T"], df["X_m"], color=SERIES_COLORS[0], lw=2, label="mean")
@@ -345,9 +365,8 @@ def plot_inverse_susceptibility(doc: dict, outdir: Path) -> None:
         print("Exchange doc has no vampire output; skipping inverse susceptibility.")
         return
 
-    vout = MontyDecoder().process_decoded(doc["vampire_output"])
-    df = pd.read_json(StringIO(vout.parsed_out))
-    tc = vout.critical_temp
+    df = scan_table(load_vampire_output(doc))
+    tc = doc["critical_temperature"]
 
     df = df[df["X_m"] > 0]
     if df.empty:
@@ -418,8 +437,8 @@ def plot_exchange_graph(doc: dict, outdir: Path) -> None:
     Edges carry the graph's own weights, which are what VAMPIRE integrates:
     ``J_ij |m_i m_j|`` in meV for the normalized-spin Hamiltonian, so the same
     fitted coupling gives different numbers on bonds between different moments.
-    Each edge is annotated with that meV value and coloured by its coupling key
-    ``{a}-{b}-{shell}`` (sublattice pair + neighbour shell); the legend maps the
+    Each edge is annotated with that meV value and coloured by its coupling
+    label, e.g. ``J1(Mn1-Mn1)`` (shell, then sublattice pair); the legend maps the
     colour back to the moment-independent fit parameter in meV/muB^2 and the
     bond distance. Intra-site couplings are self-loops.
     """
@@ -434,10 +453,9 @@ def plot_exchange_graph(doc: dict, outdir: Path) -> None:
     magmoms = structure.site_properties["magmom"]
     sublattice_ids = hm.get("sublattice_ids", [[]])[0]  # node index -> sublattice id
 
-    # Map each fitted J value back to its coupling key "{a}-{b}-{shell}" and to
-    # the (J, distance) shown in the legend. Colour is assigned per key.
-    # ``dists`` is keyed by the same coupling key, so couplings sort by distance;
-    # keys without one (the averaged "<J>") go last.
+    # Map each fitted J value back to its coupling label and to the (J, distance)
+    # shown in the legend. Colour is assigned per label. ``dists`` is keyed by
+    # the same label, so couplings sort by distance.
     dists = hm.get("dists", {})
     ex_params = {k: v for k, v in hm.get("ex_params", {}).items() if k != "E0"}
     keys = sorted(ex_params, key=lambda k: (dists.get(k, float("inf")), k))
@@ -530,12 +548,12 @@ def plot_exchange_graph(doc: dict, outdir: Path) -> None:
                     pos[n], color="white", ha="center", va="center",
                     fontsize=9, fontweight="bold", zorder=4, linespacing=1.4)
 
-    # Legend: one coloured line per coupling, keyed by "{a}-{b}-{shell}", giving
-    # the moment-independent fit parameter behind the meV numbers on the edges.
+    # Legend: one coloured line per coupling label, giving the
+    # moment-independent fit parameter behind the meV numbers on the edges.
     handles = []
     for key in keys:
         j, dist = key_info[key]
-        label = f"$J_\\mathrm{{{key}}}$ = {j:.3f} meV/$\\mu_B^2$"
+        label = f"{key} = {j:.3f} meV/$\\mu_B^2$"
         if dist is not None:
             label += f",  $d$ = {dist:.2f} $\\AA$"
         handles.append(Line2D([0], [0], color=key_colors[key], lw=2.5, label=label))
@@ -562,8 +580,8 @@ def plot_ordering_energies(doc: dict, outdir: Path) -> None:
     """Bar plot of the DFT energy of every ordering, coloured by ordering type.
 
     These are the energies the Heisenberg fit was built on, per magnetic ion and
-    measured from the ground state, so the bars share a true zero baseline (the
-    absolute values sit around -16.5 eV and would need a truncated axis).
+    measured from the ground state, so the bars share a true zero baseline and
+    orderings in supercells of different size compare directly.
 
     The type (FM / AFM / FiM) is classified by pymatgen's
     ``CollinearMagneticStructureAnalyzer`` from ``magnetic_structures``, which
@@ -577,7 +595,7 @@ def plot_ordering_energies(doc: dict, outdir: Path) -> None:
         return
 
     decoder = MontyDecoder()
-    energies = hm["energies"]
+    energies = hm["energies_per_magnetic_ion"]
     types = [
         CollinearMagneticStructureAnalyzer(
             decoder.process_decoded(s), make_primitive=False
