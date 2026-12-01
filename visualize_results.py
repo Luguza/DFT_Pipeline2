@@ -132,6 +132,14 @@ def scan_table(vampire_output: VampireOutput) -> pd.DataFrame:
     return pd.DataFrame(table)
 
 
+def mark_critical_temperature(ax: plt.Axes, tc: float | None) -> None:
+    """Draw T_c on `ax` as a dashed line, unless the scan missed the transition."""
+    if tc is None:
+        print("The VAMPIRE scan missed the transition; no T_c line.")
+        return
+    ax.axvline(tc, color=INK_MUTED, ls="--", lw=1.5, label=f"$T_c$ = {tc:.0f} K")
+
+
 def material_moments(doc: dict) -> dict[int, tuple[str, str, float]]:
     """Per-material saturation moments M_sat that Vampire normalizes to.
 
@@ -204,7 +212,7 @@ def plot_magnetization(doc: dict, outdir: Path, save_df=False) -> None:
             alpha=0.5,
             label=label,
         )
-    ax.axvline(tc, color=INK_MUTED, ls="--", lw=1.5, label=f"$T_c$ = {tc:.0f} K")
+    mark_critical_temperature(ax, tc)
 
     for mat_id, (element, spin, m_s) in moments.items():
         print(f"M_sat (material {mat_id}, {element} {spin}) = {m_s:.2f} muB")
@@ -249,7 +257,7 @@ def plot_susceptibility(doc: dict, outdir: Path) -> None:
             alpha=0.5,
             label=rf"$\chi_{comp}$",
         )
-    ax.axvline(tc, color=INK_MUTED, ls="--", lw=1.5, label=f"$T_c$ = {tc:.0f} K")
+    mark_critical_temperature(ax, tc)
 
     ax.set_xlabel("Temperature (K)")
     ax.set_ylabel(r"Susceptibility $\chi$")
@@ -378,11 +386,12 @@ def plot_inverse_susceptibility(doc: dict, outdir: Path) -> None:
 
     fig, ax = plt.subplots(figsize=(6, 4))
     ax.plot(t, inv_chi, color=SERIES_COLORS[0], lw=2, label="mean")
-    ax.axvline(tc, color=INK_MUTED, ls="--", lw=1.5, label=f"$T_c$ = {tc:.0f} K")
+    mark_critical_temperature(ax, tc)
 
-    cw = curie_weiss_fit(t, inv_chi, tc)
+    # The fit window starts above T_c, so it needs one.
+    cw = curie_weiss_fit(t, inv_chi, tc) if tc is not None else None
     if cw is None:
-        print("Too few points above the critical region; no Curie-Weiss fit.")
+        print("No T_c or too few points above the critical region; no Curie-Weiss fit.")
     else:
         # Extrapolate from the intercept up through the fitted window, and shade
         # the window itself so the extrapolated part is never mistaken for data.
