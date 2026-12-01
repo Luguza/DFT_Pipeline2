@@ -1,8 +1,14 @@
-"""Submit one exchange flow per material: ground-state search, J fit and VAMPIRE Tc."""
+"""Submit one exchange flow per material: ground-state search, J fit and VAMPIRE Tc.
+
+Usage: python exchange.py <mp-id> [<mp-id> ...]
+"""
 
 from __future__ import annotations
 
-from jobflow_remote import submit_flow
+import argparse
+
+from jobflow import Flow
+from jobflow_remote import set_run_config, submit_flow
 from mp_api.client import MPRester
 
 from atomate2.common.flows.exchange import ExchangeMaker
@@ -12,8 +18,14 @@ from atomate2.vasp.jobs.core import RelaxMaker, StaticMaker
 from atomate2.vasp.sets.core import RelaxSetGenerator, StaticSetGenerator
 
 PROJECT = "dft_pipeline2"
-WORKER = "exchange_justus2"
-MP_IDS = ["mp-91"]
+# Workers of the project config. A job whose name contains a key below runs on that
+# worker; every other job is a short Python step and runs on PYTHON_WORKER.
+PYTHON_WORKER = "python_justus2"
+WORKER_BY_JOB_NAME = {
+    "relax": "vasp_justus2",
+    "static": "vasp_justus2",
+    "run vampire": "vampire_justus2",
+}
 
 # More and slower SCF steps, so the statics of frustrated orderings converge.
 SCF_SETTINGS = {"NELM": 300, "ALGO": "Normal"}
@@ -50,12 +62,26 @@ def exchange_maker(name: str) -> ExchangeMaker:
     )
 
 
+def assign_workers(flow: Flow) -> None:
+    """Send each job of `flow`, also those it creates later, to its worker."""
+    for job_name, worker in WORKER_BY_JOB_NAME.items():
+        set_run_config(flow, name_filter=job_name, worker=worker)
+
+
+def submit(mp_id: str) -> None:
+    """Submit the exchange flow of the Materials Project structure `mp_id`."""
+    with MPRester() as mp_rester:
+        structure = mp_rester.get_structure_by_material_id(mp_id)
+    # The ground-state search enumerates its own moments.
+    if "magmom" in structure.site_properties:
+        structure.remove_site_property("magmom")
+    flow = exchange_maker(name=mp_id).make(structure)
+    assign_workers(flow)
+    submit_flow(flow, worker=PYTHON_WORKER, project=PROJECT)
+
+
 if __name__ == "__main__":
-    for mp_id in MP_IDS:
-        with MPRester() as mp_rester:
-            structure = mp_rester.get_structure_by_material_id(mp_id)
-        # The ground-state search enumerates its own moments.
-        if "magmom" in structure.site_properties:
-            structure.remove_site_property("magmom")
-        flow = exchange_maker(name=mp_id).make(structure)
-        submit_flow(flow, worker=WORKER, project=PROJECT)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mp_ids", nargs="+", help="Materials Project ids to submit.")
+    for mp_id in parser.parse_args().mp_ids:
+        submit(mp_id)

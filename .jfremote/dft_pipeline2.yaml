@@ -17,6 +17,68 @@ daemon_dir: /home/ka/ka_iti/ka_qa7606/.jfremote/dft_pipeline2/daemon
 log_level: info
 
 workers:
+  # One worker per kind of job, so each gets only the cores, time and
+  # environment it needs. exchange.py assigns the jobs by name.
+  vasp_justus2:
+    type: local
+    scheduler_type: slurm
+    work_dir: /lustre/work/ws/ws1/ka_qa7606-dft_pipeline/DFT_Pipeline2/jfr_work
+    resources:
+      partition: standard
+      account: bw26b012
+      nodes: 1
+      ntasks_per_node: 24
+      time: "12:00:00"
+    pre_run: |
+      module purge
+      module load chem/vasp/6.4.3
+      module load compiler/intel/2024.2.1
+      module load mpi/impi/2021.13.1
+      export PMG_VASP_PSP_DIR=/lustre/work/ws/ws1/ka_qa7606-dft_pipeline/DFT_Pipeline2/.vasp_psp_compat
+      export PMG_DEFAULT_FUNCTIONAL=PBE
+      export ATOMATE2_VASP_CMD="vasp"
+      export ATOMATE2_VASP_GAMMA_CMD="vasp"
+      export OMP_NUM_THREADS=1
+      export MKL_NUM_THREADS=1
+      source /lustre/work/ws/ws1/ka_qa7606-dft_pipeline/DFT_Pipeline2/.venv/bin/activate
+
+  vampire_justus2:
+    type: local
+    scheduler_type: slurm
+    work_dir: /lustre/work/ws/ws1/ka_qa7606-dft_pipeline/DFT_Pipeline2/jfr_work
+    resources:
+      partition: standard
+      account: bw26b012
+      nodes: 1
+      ntasks_per_node: 24
+      time: "03:00:00"
+    pre_run: |
+      module purge
+      module load compiler/intel/2024.2.1
+      module load mpi/impi/2021.13.1
+      export PATH="/lustre/work/ws/ws1/ka_qa7606-dft_pipeline/vampire:$PATH"
+      # MPI build of VAMPIRE, one rank per allocated task (see ntasks_per_node).
+      export ATOMATE2_VAMPIRE_CMD="srun -n $SLURM_NTASKS vampire-parallel"
+      export OMP_NUM_THREADS=1
+      export MKL_NUM_THREADS=1
+      source /lustre/work/ws/ws1/ka_qa7606-dft_pipeline/DFT_Pipeline2/.venv/bin/activate
+
+  python_justus2:
+    type: local
+    scheduler_type: slurm
+    work_dir: /lustre/work/ws/ws1/ka_qa7606-dft_pipeline/DFT_Pipeline2/jfr_work
+    resources:
+      partition: standard
+      account: bw26b012
+      nodes: 1
+      ntasks_per_node: 1
+      time: "02:00:00"
+    pre_run: |
+      module purge
+      export OMP_NUM_THREADS=1
+      export MKL_NUM_THREADS=1
+      source /lustre/work/ws/ws1/ka_qa7606-dft_pipeline/DFT_Pipeline2/.venv/bin/activate
+
   exchange_justus2:
     type: local
     scheduler_type: slurm
