@@ -10,6 +10,8 @@ import argparse
 from jobflow import Flow
 from jobflow_remote import set_run_config, submit_flow
 from mp_api.client import MPRester
+from pymatgen.core import Structure
+from pymatgen.io.vampire import MonteCarloSettings
 
 from atomate2.common.flows.exchange import ExchangeMaker
 from atomate2.common.flows.magnetism import MagneticOrderingsMaker
@@ -30,6 +32,8 @@ WORKER_BY_JOB_NAME = {
 # More and slower SCF steps, so the statics of frustrated orderings converge.
 SCF_SETTINGS = {"NELM": 300, "ALGO": "Normal"}
 HEISENBERG_SETTINGS = {"cutoff": 5.0}  # Angstrom
+# Above the highest Tc in scope (Fe2O3, 955 K), so its specific-heat peak is inside the scan.
+MAX_TEMPERATURE = 1500  # K
 
 
 def ground_state_maker() -> MagneticOrderingsMaker:
@@ -58,7 +62,9 @@ def exchange_maker(name: str) -> ExchangeMaker:
         ),
         ground_state_maker=ground_state_maker(),
         heisenberg_settings=HEISENBERG_SETTINGS,
-        vampire_maker=VampireMaker(),
+        vampire_maker=VampireMaker(
+            settings=MonteCarloSettings(max_temperature=MAX_TEMPERATURE)
+        ),
     )
 
 
@@ -68,16 +74,21 @@ def assign_workers(flow: Flow) -> None:
         set_run_config(flow, name_filter=job_name, worker=worker)
 
 
+def submit_structure(structure: Structure, name: str) -> None:
+    """Submit the exchange flow named `name` of `structure`."""
+    # The ground-state search enumerates its own moments.
+    if "magmom" in structure.site_properties:
+        structure.remove_site_property("magmom")
+    flow = exchange_maker(name=name).make(structure)
+    assign_workers(flow)
+    submit_flow(flow, worker=PYTHON_WORKER, project=PROJECT)
+
+
 def submit(mp_id: str) -> None:
     """Submit the exchange flow of the Materials Project structure `mp_id`."""
     with MPRester() as mp_rester:
         structure = mp_rester.get_structure_by_material_id(mp_id)
-    # The ground-state search enumerates its own moments.
-    if "magmom" in structure.site_properties:
-        structure.remove_site_property("magmom")
-    flow = exchange_maker(name=mp_id).make(structure)
-    assign_workers(flow)
-    submit_flow(flow, worker=PYTHON_WORKER, project=PROJECT)
+    submit_structure(structure, name=mp_id)
 
 
 if __name__ == "__main__":
