@@ -1,0 +1,49 @@
+"""Read the MAGNDATA .mcif files in mcif/: structures, Tc and flow name."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from pymatgen.core import Structure
+from pymatgen.io.cif import CifParser
+from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
+
+# Every .mcif in this folder is submitted and analysed.
+MCIF_DIRECTORY = Path(__file__).resolve().parent / "mcif"
+# Loose enough to undo the small distortion the ordered phase leaves, as the HTFM table does.
+NUCLEAR_SYMPREC = 0.1  # Angstrom
+# Each flow is named "<prefix> <MAGNDATA label>", so the analysis finds it by name.
+FLOW_NAME_PREFIX = "magndata"
+# The leading number of e.g. `_transition_temperature 225(2)`; the uncertainty is dropped.
+TRANSITION_TEMPERATURE_PATTERN = re.compile(r"_transition_temperature\s+['\"]?([0-9.]+)")
+
+
+def mcif_paths() -> list[Path]:
+    """Return every .mcif file in MCIF_DIRECTORY, sorted by name."""
+    return sorted(MCIF_DIRECTORY.glob("*.mcif"))
+
+
+def read_magnetic_structure(mcif_path: Path) -> Structure:
+    """Return the refined magnetic structure in `mcif_path`, with its moments as 'magmom'."""
+    return CifParser(mcif_path).parse_structures(primitive=False)[0]
+
+
+def nuclear_structure(magnetic_structure: Structure) -> Structure:
+    """Return the primitive nuclear cell of `magnetic_structure`, without moments."""
+    nuclear = magnetic_structure.copy()
+    nuclear.remove_site_property("magmom")
+    return SpacegroupAnalyzer(nuclear, symprec=NUCLEAR_SYMPREC).get_primitive_standard_structure()
+
+
+def transition_temperature(mcif_path: Path) -> float:
+    """Return the experimental transition temperature in `mcif_path`, in K."""
+    match = TRANSITION_TEMPERATURE_PATTERN.search(mcif_path.read_text(encoding="utf-8", errors="ignore"))
+    if match is None:
+        raise ValueError(f"{mcif_path} has no _transition_temperature.")
+    return float(match.group(1))
+
+
+def flow_name(mcif_path: Path) -> str:
+    """Return the name of the exchange flow of `mcif_path`, from its MAGNDATA label (the file stem)."""
+    return f"{FLOW_NAME_PREFIX} {mcif_path.stem}"
