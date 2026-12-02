@@ -176,8 +176,8 @@ wheels = [
 
 [[package]]
 name = "atomate2"
-version = "0.0.1.post3244+gbffa1380"
-source = { git = "ssh://git@github.com/Luguza/atomate2.git?branch=exchange-workflow-port-from-atomate1#bffa13803d30cadc5ebd07fca9969af7a7674a9c" }
+version = "0.0.1.post3360+g38eddf8b"
+source = { git = "ssh://git@github.com/Luguza/atomate2.git?branch=exchange-workflow#38eddf8b41b2d329f96de65eda3e190e24469dea" }
 dependencies = [
     { name = "click" },
     { name = "custodian" },
@@ -188,6 +188,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pymatgen" },
+    { name = "pymatgen-core" },
     { name = "pymongo" },
     { name = "pyyaml" },
 ]
@@ -291,12 +292,15 @@ wheels = [
 
 [[package]]
 name = "bibtexparser"
-version = "1.4.4"
+version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pyparsing" },
+    { name = "pylatexenc" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/44/1c/577d3ce406e88f370e80a6ebf76ae52a2866521e0b585e8ec612759894f1/bibtexparser-1.4.4.tar.gz", hash = "sha256:093b6c824f7a71d3a748867c4057b71f77c55b8dbc07efc993b781771520d8fb", size = 55594, upload-time = "2026-01-29T18:58:01.366Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/40/bb/38f8b2ee3e3da9161fb4a845fb04b4ccb0b8d5a5f5e25aaea39154073532/bibtexparser-2.1.0.tar.gz", hash = "sha256:9f48851eef4693cb7ef6897f7628966c5d0ef49b6403b13a862679a4c313d176", size = 88630, upload-time = "2026-10-02T16:11:35.234Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/86/df/b0898588ad7c1a1c1cb50dcf1afbac1b656ad1ce5373c895b49138b00894/bibtexparser-2.1.0-py3-none-any.whl", hash = "sha256:3b4b1de50ce45ee9091ccca72e1efc8732ab3ef615b70bcecc537c17cd84753e", size = 50128, upload-time = "2026-10-02T16:11:34.111Z" },
+]
 
 [[package]]
 name = "blake3"
@@ -822,6 +826,7 @@ dependencies = [
     { name = "jobflow-remote", extra = ["gui"] },
     { name = "mp-api" },
     { name = "pymatgen" },
+    { name = "pymatgen-core" },
     { name = "pytest" },
     { name = "python-fasthtml" },
     { name = "starlette" },
@@ -829,13 +834,14 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "atomate2", git = "ssh://git@github.com/Luguza/atomate2.git?branch=exchange-workflow-port-from-atomate1" },
+    { name = "atomate2", git = "ssh://git@github.com/Luguza/atomate2.git?branch=exchange-workflow" },
     { name = "dash-cytoscape", specifier = ">=1.0.2" },
     { name = "emmet-core", specifier = ">=0.87.1" },
     { name = "jobflow", specifier = ">=0.3.1" },
     { name = "jobflow-remote", extras = ["gui"], git = "ssh://git@github.com/Luguza/jobflow-remote.git?branch=develop" },
     { name = "mp-api", specifier = ">=0.46.0" },
-    { name = "pymatgen", git = "ssh://git@github.com/Luguza/pymatgen.git?branch=dft-pipeline2" },
+    { name = "pymatgen", git = "ssh://git@github.com/Luguza/pymatgen.git?branch=luguza%2Fatomate2-exchange-workflow" },
+    { name = "pymatgen-core", git = "ssh://git@github.com/Luguza/pymatgen-core.git?branch=luguza%2Fatomate2-exchange-workflow" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "python-fasthtml", specifier = "<0.13" },
     { name = "starlette", specifier = "<0.40" },
@@ -852,7 +858,7 @@ wheels = [
 
 [[package]]
 name = "emmet-core"
-version = "0.87.1"
+version = "0.88.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "blake3" },
@@ -863,12 +869,12 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pymatgen" },
+    { name = "pymatgen-core" },
     { name = "pymatgen-io-validation" },
-    { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bd/0c/aa4e467acea8e9093dd8a04862aa15f87e0e6fd7a7c32e7e50be17e3f195/emmet_core-0.87.1.tar.gz", hash = "sha256:525c4ac1be6d5a51d2841df36328b768a34af18959a98b3a8f2a8c2fb80e96eb", size = 3960570, upload-time = "2026-06-15T18:45:10.508Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c7/13/1898c72c4ba2cc774338a5ba24b8cbfd78e6209805b5c1f0fe03e62eecfb/emmet_core-0.88.3.tar.gz", hash = "sha256:b14eb0f02dbbf49c24edce16a99eebd0b853232a43ded86dab488a9c0bc6de08", size = 3956023, upload-time = "2026-11-12T00:46:54.206Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/85/da/fdec247445e38a5e630e3fdcae9ac0bcf66fec8a196981e27b2a19176a96/emmet_core-0.87.1-py3-none-any.whl", hash = "sha256:cb0cb093e41069c200ac1b48dd34ae724956efc9d684ead55dca163301635f2e", size = 3951019, upload-time = "2026-06-15T18:45:08.31Z" },
+    { url = "https://files.pythonhosted.org/packages/3b/8a/a7474cb173c900a8b0ad7670fda538fef7f9214f5774978260aa5f4f1cc6/emmet_core-0.88.3-py3-none-any.whl", hash = "sha256:5c61a2b4cdee238d839e71d7e1404bd3e993fbf4be54e74a9310cfd985002ff9", size = 3959861, upload-time = "2026-11-12T00:46:52.063Z" },
 ]
 
 [[package]]
@@ -2231,17 +2237,27 @@ wheels = [
 ]
 
 [[package]]
+name = "pylatexenc"
+version = "2.11"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/52/45/ddb0fb04acf95fe9cf9c369814dbdd08651bd2c9ee455f142651e06f4488/pylatexenc-2.11.tar.gz", hash = "sha256:305a072a99ce736246049c9da05841b9d718c0f7ea8888f5f596cf15cb621053", size = 165743, upload-time = "2026-07-25T17:26:31.534Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e7/06/3d67bd912ef337aa4856b466121d03f304aa1bb4d804f9298b6227cd227e/pylatexenc-2.11-py2.py3-none-any.whl", hash = "sha256:e78e7391d6c104f1ed150e21cfaa58016cdb50aa54406a2eecb793649ffdfdd0", size = 137533, upload-time = "2026-07-25T17:26:30.141Z" },
+]
+
+[[package]]
 name = "pymatgen"
-version = "2026.5.4"
-source = { git = "ssh://git@github.com/Luguza/pymatgen.git?branch=dft-pipeline2#51ff1d8feb424dba484752728f40bcd374fc2a07" }
+version = "2026.10.24.post1.dev54+g36726f476"
+source = { git = "ssh://git@github.com/Luguza/pymatgen.git?branch=luguza%2Fatomate2-exchange-workflow#36726f4764d29fc0ad671f8385caec23a7adb2f7" }
 dependencies = [
+    { name = "networkx" },
     { name = "pymatgen-core" },
 ]
 
 [[package]]
 name = "pymatgen-core"
-version = "2026.7.31"
-source = { registry = "https://pypi.org/simple" }
+version = "2026.10.31.post1.dev28+gcade5be2b"
+source = { git = "ssh://git@github.com/Luguza/pymatgen-core.git?branch=luguza%2Fatomate2-exchange-workflow#cade5be2bce1fce46641cf0ff57e3a51e904aced" }
 dependencies = [
     { name = "bibtexparser" },
     { name = "joblib" },
@@ -2256,29 +2272,11 @@ dependencies = [
     { name = "plotly" },
     { name = "requests" },
     { name = "scipy" },
-    { name = "spglib" },
+    { name = "spglib", marker = "sys_platform != 'emscripten'" },
     { name = "sympy" },
     { name = "tabulate" },
     { name = "tqdm" },
     { name = "uncertainties" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/3a/08/2f0544a878f9c1ad3d7347deea3d46f7915c65073f4f2947a4404098a948/pymatgen_core-2026.7.31.tar.gz", hash = "sha256:42407e0b51807de73f01b16c604d1af84e8110feb300934391c048a14196deeb", size = 2591156, upload-time = "2026-07-31T05:36:38.399Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/1b/55/03e1a728d7b20214d814ad9a595355284e24e0e7cc8d23d18defb3dbd075/pymatgen_core-2026.7.31-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:cf70686a7be4de5f2ba730564c2c64c28da61f8d4cefa0e3e89385223810eb68", size = 2952150, upload-time = "2026-07-31T04:07:28.046Z" },
-    { url = "https://files.pythonhosted.org/packages/9f/2f/73b21d6a89aa14ac2a33bb3668e2c9f3d9ccb06acb319eb16f8fe3882603/pymatgen_core-2026.7.31-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:bddf2a78d8c7172d89b9fe3fe7a7ee2e7792e2113a21e6c83ef535a4887ebe6c", size = 4469829, upload-time = "2026-07-31T04:07:29.988Z" },
-    { url = "https://files.pythonhosted.org/packages/fc/c0/49176ff4f4e92d41388861e2f8b055e11bb4872fc60f3f57e2403c711b7c/pymatgen_core-2026.7.31-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:90864a011f110472002b05684e4266ed035554299d975b9b4b639f90e81cdd84", size = 4517242, upload-time = "2026-07-31T04:07:32.063Z" },
-    { url = "https://files.pythonhosted.org/packages/1a/c2/ecb777eef78681a9d6de5b7c4ee6bd183903d6849308691fcca7c36106ae/pymatgen_core-2026.7.31-cp312-cp312-win32.whl", hash = "sha256:4bbaa99d21eb516079efe4e37b2da15da5a036081b5b913b8a3312e2e4521c8d", size = 2879494, upload-time = "2026-07-31T04:07:34.056Z" },
-    { url = "https://files.pythonhosted.org/packages/d4/63/33b8bd5283167ceb28a36fae161b3ae4d031e9a86bd9c92f80dcbcbde6e8/pymatgen_core-2026.7.31-cp312-cp312-win_amd64.whl", hash = "sha256:55243f1862e0d1fc5ca4776659a964343712d27b8ba8f6fa01cd08dfad7dbd66", size = 2920827, upload-time = "2026-07-31T04:07:36.097Z" },
-    { url = "https://files.pythonhosted.org/packages/53/1f/0c750f34b7ceb380183177413f617da64766c8afc18b4bec718ec757ac04/pymatgen_core-2026.7.31-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:ba370c1a1f793cf72e1b6aaf40f3e45d1bfb678acb5a63a5bbb32dc54f156143", size = 2950049, upload-time = "2026-07-31T04:07:37.963Z" },
-    { url = "https://files.pythonhosted.org/packages/f6/d8/53b88496fd62f4dd3c99194c4d703afa4104d9401b79a1573092b49f147f/pymatgen_core-2026.7.31-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:538bf4572a8ae9db3deeec864dcd89e60d17e90e13b8e91b80310bfe705f5b33", size = 4449718, upload-time = "2026-07-31T04:07:39.841Z" },
-    { url = "https://files.pythonhosted.org/packages/db/1e/46cb830e73bf5eb3a15607b23bcf5a749cea8b5d9bb351a1ad286bb65441/pymatgen_core-2026.7.31-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9ee378cec6082cb6e8df8f8b6eab4d7fb12a1ac9d4ee7a77c9f70bbe87d657db", size = 4497926, upload-time = "2026-07-31T04:07:41.787Z" },
-    { url = "https://files.pythonhosted.org/packages/2a/a2/b8b1b9bb62b0b14c89e8dffd5094ba6d54ae738ea04d2d965a87d3f2a043/pymatgen_core-2026.7.31-cp313-cp313-win32.whl", hash = "sha256:a3d59f14d5b16ec82cc0878e32ddaadb8bd2b84342485b361aa3c75ab836fca7", size = 2879237, upload-time = "2026-07-31T04:07:43.668Z" },
-    { url = "https://files.pythonhosted.org/packages/58/a5/c5cdf491f3b38969d4d270cfdca7e44da25659a4265bd2b03f9b02b9b97a/pymatgen_core-2026.7.31-cp313-cp313-win_amd64.whl", hash = "sha256:efffdb7f7ae05bd0c54f699837911d60b494b537b0d18f9402e4e96e44ab99dd", size = 2920200, upload-time = "2026-07-31T04:07:45.577Z" },
-    { url = "https://files.pythonhosted.org/packages/c7/76/55f4b4a59e32d6ca4227358f7d69fc805f72d7d3ae4091c0ef83ace1609e/pymatgen_core-2026.7.31-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:981700a625840ade92f109969e74d13cb255f12fe027b20374686a4066cb5211", size = 2952059, upload-time = "2026-07-31T04:07:47.846Z" },
-    { url = "https://files.pythonhosted.org/packages/4e/50/1fd033e4207fc85b86407610bba182261a3da027b32bad4cf23785c8415a/pymatgen_core-2026.7.31-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:e4712ad6f81ad8060f8018bbf38fcefb3318e9a0b8af030f3e2f7bc27315ff26", size = 4447265, upload-time = "2026-07-31T04:07:49.783Z" },
-    { url = "https://files.pythonhosted.org/packages/3e/8b/389d0e98d706c76223dda226c735d1d2da7d4378c32d54dc54e8d0af8ffb/pymatgen_core-2026.7.31-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:5dd31f6253e3254e80c9f38f9e87a5881a6241c512afb56185dba2bd32c58b9a", size = 4482814, upload-time = "2026-07-31T04:07:52.035Z" },
-    { url = "https://files.pythonhosted.org/packages/b1/4a/7a65955d241e7f048fcf7efb38e3e7c021decca6bf1f864ff1b680f31540/pymatgen_core-2026.7.31-cp314-cp314-win32.whl", hash = "sha256:e3741356eb5c18e679330d9260ffe70110f9d7c48e92aa74a1d05bc8252509c7", size = 2866192, upload-time = "2026-07-31T04:07:53.891Z" },
-    { url = "https://files.pythonhosted.org/packages/9e/ae/436857984fc4a8ce115c8efebb956050455fb088a02a81dd95f609cf4fc0/pymatgen_core-2026.7.31-cp314-cp314-win_amd64.whl", hash = "sha256:a6487e219b88eb1a4e95596d8338657bab1d2c67adb7afd17ed3e7dba3de0a5f", size = 2908119, upload-time = "2026-07-31T04:07:55.763Z" },
 ]
 
 [[package]]
