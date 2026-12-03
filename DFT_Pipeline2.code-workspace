@@ -1,0 +1,17 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"path": "../atomate2"
+		},
+		{
+			"path": "../pymatgen"
+		},
+		{
+			"path": "../pymatgen-core"
+		}
+	],
+	"settings": {}
+}
