@@ -67,7 +67,8 @@ MIN_STATICS_PER_PARAMETER = 2
 # Below this mean moment of the lowest ordering, the magnetism is itinerant, out of the
 # Heisenberg model's scope.
 MIN_GROUND_STATE_MOMENT = 1.0  # muB
-MAX_RELATIVE_LEAVE_ONE_OUT_ERROR = 0.05  # of the fitted orderings' energy range
+# Start value, to be set on the relaxed benchmark run.
+MIN_CROSS_VALIDATED_R_SQUARED = 0.9
 # Smallest material magnetisation at the scan's lowest temperature for the model's
 # Monte Carlo ground state to count as the DFT's lowest ordering.
 MIN_GROUND_STATE_ORDER = 0.9
@@ -99,7 +100,7 @@ class ExchangeDiagnostics:
     stable_statics: int  # those whose moments stay near the lowest ordering's
     selected_shells: int
     fitted_parameters: int  # E0 and the J's
-    relative_leave_one_out_error: float
+    cross_validated_r_squared: float
     leave_one_out_by_shells: dict[int, float]  # meV per magnetic ion
     refit_scanned: bool
     model_ground_state_matches_dft: bool
@@ -221,7 +222,7 @@ def diagnose_exchange(
         stable_statics=selected.stable_orderings,
         selected_shells=selected.shells,
         fitted_parameters=len(model.ex_params),
-        relative_leave_one_out_error=relative_leave_one_out_error(model),
+        cross_validated_r_squared=cross_validated_r_squared(model),
         leave_one_out_by_shells=selected.leave_one_out_by_shells,
         refit_scanned=scan is not None,
         model_ground_state_matches_dft=scan is not None and model_ground_state_matches_dft(scan),
@@ -239,10 +240,14 @@ def count_failed_round_statics(flow: FlowInfo) -> int:
     )
 
 
-def relative_leave_one_out_error(model: HeisenbergModel) -> float:
-    """Return the fit's leave-one-out error over the energy range of its orderings."""
-    energy_range = float(np.ptp(model.energies_per_magnetic_ion)) * MEV_PER_EV
-    return model.leave_one_out_error / energy_range
+def cross_validated_r_squared(model: HeisenbergModel) -> float:
+    """Return the share of the orderings' energy variance the fit predicts for orderings it left out.
+
+    That is 1 - PRESS / TSS, and with the leave-one-out error as RMS over the orderings,
+    1 - (leave-one-out error / standard deviation of the energies)^2.
+    """
+    energy_spread = float(np.std(model.energies_per_magnetic_ion)) * MEV_PER_EV
+    return 1 - (model.leave_one_out_error / energy_spread) ** 2
 
 
 def model_ground_state_matches_dft(scan: VampireOutput) -> bool:
@@ -303,7 +308,7 @@ def failed_rules(row: MaterialDiagnostics) -> list[str]:
         "space group changed": row.input_space_group != exchange.parent_space_group,
         "moment too small": exchange.mean_moment < MIN_GROUND_STATE_MOMENT,
         "too few statics": exchange.stable_statics < MIN_STATICS_PER_PARAMETER * exchange.fitted_parameters,
-        "fit poor": exchange.relative_leave_one_out_error > MAX_RELATIVE_LEAVE_ONE_OUT_ERROR,
+        "fit poor": exchange.cross_validated_r_squared < MIN_CROSS_VALIDATED_R_SQUARED,
         "not scanned": not exchange.refit_scanned,
         "model ground state differs": exchange.refit_scanned and not exchange.model_ground_state_matches_dft,
         "no transition": exchange.refit_scanned and exchange.monte_carlo_tc is None,
