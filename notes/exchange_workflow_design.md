@@ -48,18 +48,23 @@ From [results/benchmark_2026-12-02/README.md](../results/benchmark_2026-12-02/RE
 
 ## Workflow: three changes
 
-Everything else stays as it is: ground-state search → D-optimal rounds of statics →
-Heisenberg fit (5 Å) → VAMPIRE → `ExchangeDocument`.
+The flow: ferromagnetic double relaxation (optional) → paramagnetic parent → D-optimal
+rounds of statics → Heisenberg fit (5 Å) → VAMPIRE → `ExchangeDocument`.
+
+**No ground-state search** (decided 2026-12-04). The search relaxed every ordering to pick
+the lowest one's geometry, but the parent symmetrization then removes that ordering's
+distortion, and the loop enumerates its orderings again. Symmetrization keeps the volume
+and the free Wyckoff coordinates, so the relaxation itself matters: it gives DFT
+geometries for generated (SymmBFN) structures, which have no experimental geometry. It
+relaxes ferromagnetic, the only ordering that keeps the parent's space group. The
+benchmark relaxes too, so the calibration is fitted on the same kind of geometry.
 
 1. **Failed statics of the exchange loop are skipped.** `OnMissing.NONE` on each
    `exchange round`; `collect_orderings` drops the missing results. The next round's
    D-optimal step picks the next best candidate on its own. If fewer than 2 statics
    succeed, the round raises: no model can be fitted.
-   The ground-state search stays unchanged, so atomate2's magnetism flow is untouched. A
-   failed relax or static there still stalls the flow: jobflow-remote leaves its children
-   WAITING. The analysis counts such a flow as unlabelled ("no exchange document"). The
-   first benchmark ran without the search, so all 6 of its stopped flows broke in the
-   exchange loop; this benchmark shows how often the search fails.
+   A failed relaxation still stalls the flow: jobflow-remote leaves its children
+   WAITING. The analysis counts such a flow as unlabelled ("no exchange document").
    Why skip and not retry: custodian already retries. Its ladder was exhausted after one
    step (we start at ALGO Normal, and ISMEAR −5 blocks ALGO All), and the failed SCFs were
    2–6 orders of magnitude from EDIFF. More retries in the same direction won't converge
@@ -97,7 +102,7 @@ benchmark):
 
 | Rule | Start value | Would have removed |
 | --- | --- | --- |
-| Exchange document exists | — | flows stalled in the ground-state search |
+| Exchange document exists | — | flows stalled in the relaxation |
 | Space group unchanged | — | hcp Fe |
 | Enough successful statics | ≥ 2 × fitted parameters | — |
 | Moments stable | max \|m\| / min \|m\| ≤ 1.15 per sublattice | Ni, FeCo, Fe (1.67–2.42 μB) |
@@ -126,10 +131,6 @@ Only if the benchmark shows they're needed:
 - **Model size chosen by the data** (nested 1–4 shells, smallest one close to the best LOO).
   The offline refits test it first. In the workflow it would also steer the D-optimal
   selection.
-- **Fault-tolerant ground-state search**, if the benchmark shows that it fails often. Best
-  option so far: a small check job per ordering between relax and static, on the shell
-  worker (no SLURM queue), that runs the static only if the relax succeeded. It needs a
-  change to atomate2's magnetism flow.
 - **Stop criterion relative to the energy range** instead of the absolute 1 meV/ion. NiO
   would have stopped at 0.83 / ~72 ≈ 1.2 %. The cost per round in the chunk shows whether
   it matters.
@@ -159,7 +160,7 @@ Six insulators and four metals, close to the scope's mix. MnO is left out: it is
 benchmarked.
 
 Measured per material: all diagnostics above, whether the filter keeps it,
-|ln(Tc_label / Tc_exp)|, whether the ground-state search found MAGNDATA's ordering, rounds,
+|ln(Tc_label / Tc_exp)|, whether the loop's lowest ordering is MAGNDATA's, rounds,
 core-hours.
 
 **Go for the larger set (~50 materials)** if all of these hold:
@@ -177,6 +178,7 @@ With 10 materials this is a plausibility check, not a statistic.
 | Change | Repo / file |
 | --- | --- |
 | Skip failed statics, `max_rounds` | atomate2 `common/jobs/exchange.py`, `common/flows/exchange.py`, `common/schemas/exchange.py` (stop reason) |
+| Ferromagnetic `relax_maker` in place of `ground_state_maker` | atomate2 `common/flows/exchange.py` |
 | Specific heat and its peak as Tc | pymatgen-core `io/vampire.py` |
 | `max_temperature`, `submit_structure` | DFT_Pipeline2 `exchange.py` |
 | MAGNDATA input, submission | DFT_Pipeline2 `magndata_benchmark/magndata_mcif.py`, `submit_benchmark.py` |
@@ -186,8 +188,8 @@ With 10 materials this is a plausibility check, not a statistic.
 
 1. **Start values** (rounds 3; filter: fit 5 %, moment ratio 1.15), tuned on the
    benchmark? *Recommended: yes.*
-2. **Relax or experimental lattice** for the benchmark? *Recommended: relax, as production
-   will.*
+2. **Relax or experimental lattice** for the benchmark? Decided: relax, as production
+   will.
 3. **Starting moments by valence:** now or after the benchmark? *Recommended: after. MP's
    high-spin defaults suit most 3d oxides, and the Ni failure was a metal.*
 4. **Energy-difference Tc as a stand-in label:** decided: not used, too crude. It is not

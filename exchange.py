@@ -1,4 +1,4 @@
-"""Submit one exchange flow per material: ground-state search, J fit and VAMPIRE Tc.
+"""Submit one exchange flow per material: relaxation, J fit and VAMPIRE Tc.
 
 Usage: python exchange.py <mp-id> [<mp-id> ...]
 """
@@ -14,8 +14,8 @@ from pymatgen.core import Structure
 from pymatgen.io.vampire import MonteCarloSettings
 
 from atomate2.common.flows.exchange import ExchangeMaker
-from atomate2.common.flows.magnetism import MagneticOrderingsMaker
 from atomate2.vampire.jobs import VampireMaker
+from atomate2.vasp.flows.core import DoubleRelaxMaker
 from atomate2.vasp.jobs.core import RelaxMaker, StaticMaker
 from atomate2.vasp.sets.core import RelaxSetGenerator, StaticSetGenerator
 
@@ -36,17 +36,11 @@ HEISENBERG_SETTINGS = {"cutoff": 5.0}  # Angstrom
 MAX_TEMPERATURE = 1500  # K
 
 
-def ground_state_maker() -> MagneticOrderingsMaker:
-    """Return the maker that relaxes the orderings to find the magnetic ground state."""
-    return MagneticOrderingsMaker(
-        static_maker=StaticMaker(
-            input_set_generator=StaticSetGenerator(
-                user_incar_settings={**SCF_SETTINGS, "EDIFF": 1e-6}
-            )
-        ),
-        relax_maker=RelaxMaker(
-            input_set_generator=RelaxSetGenerator(user_incar_settings=SCF_SETTINGS)
-        ),
+def relax_maker() -> DoubleRelaxMaker:
+    """Return the maker that relaxes the input structure before the exchange loop."""
+    # Twice, as Materials Project does: generated structures may start far from the minimum.
+    return DoubleRelaxMaker.from_relax_maker(
+        RelaxMaker(input_set_generator=RelaxSetGenerator(user_incar_settings=SCF_SETTINGS))
     )
 
 
@@ -60,7 +54,7 @@ def exchange_maker(name: str) -> ExchangeMaker:
                 user_incar_settings={**SCF_SETTINGS, "EDIFF": 1e-7}
             )
         ),
-        ground_state_maker=ground_state_maker(),
+        relax_maker=relax_maker(),
         heisenberg_settings=HEISENBERG_SETTINGS,
         vampire_maker=VampireMaker(
             settings=MonteCarloSettings(max_temperature=MAX_TEMPERATURE)
@@ -76,7 +70,7 @@ def assign_workers(flow: Flow) -> None:
 
 def submit_structure(structure: Structure, name: str) -> None:
     """Submit the exchange flow named `name` of `structure`."""
-    # The ground-state search enumerates its own moments.
+    # The flow sets its own moments: ferromagnetic for the relaxation, enumerated for the loop.
     if "magmom" in structure.site_properties:
         structure.remove_site_property("magmom")
     flow = exchange_maker(name=name).make(structure)

@@ -31,7 +31,6 @@ from pymatgen.core import Structure
 from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 
 from atomate2.common.schemas.exchange import ExchangeDocument, StopReason
-from atomate2.common.schemas.magnetism import MagneticOrderingsDocument
 from exchange import PROJECT
 from magndata_benchmark.magndata_mcif import (
     NUCLEAR_SYMPREC,
@@ -44,7 +43,6 @@ from magndata_benchmark.magndata_mcif import (
 
 # Jobs read from each flow.
 EXCHANGE_DOCUMENT_JOB = "build exchange doc"
-GROUND_STATE_JOB = "postprocess orderings"
 # A static of the exchange loop is named e.g. "static 2/6 (round 1)".
 STATIC_JOB_PREFIX = "static"
 ROUND_LABEL = "(round "
@@ -107,7 +105,7 @@ class MaterialDiagnostics:
     formula: str
     experimental_tc: float  # K
     input_space_group: int
-    found_magndata_ordering: bool | None  # None if the ground-state search did not finish
+    found_magndata_ordering: bool | None  # None without an exchange document
     failed_statics: int
     core_hours: float
     exchange: ExchangeDiagnostics | None  # None if the flow ended without a document
@@ -143,15 +141,6 @@ def load_exchange_document(controller: JobController, flow: FlowInfo) -> Exchang
     return ExchangeDocument.model_validate(MontyDecoder().process_decoded(output))
 
 
-def load_ground_state(controller: JobController, flow: FlowInfo) -> Structure | None:
-    """Return the ground-state ordering the search of `flow` found, or None if it did not complete."""
-    index = flow.job_names.index(GROUND_STATE_JOB)
-    if flow.job_states[index] != JobState.COMPLETED:
-        return None
-    output = controller.get_job_output(db_id=flow.db_ids[index], load=True)
-    return MagneticOrderingsDocument.model_validate(MontyDecoder().process_decoded(output)).ground_state_structure
-
-
 # --- Diagnostics ---------------------------------------------------------------------
 
 
@@ -160,7 +149,6 @@ def diagnose(controller: JobController, mcif_path: Path) -> MaterialDiagnostics:
     flow = find_flow(controller, mcif_path)
     magndata = read_magnetic_structure(mcif_path)
     nuclear = nuclear_structure(magndata)
-    ground_state = load_ground_state(controller, flow)
     document = load_exchange_document(controller, flow)
     return MaterialDiagnostics(
         entry=mcif_path.stem,
@@ -168,7 +156,11 @@ def diagnose(controller: JobController, mcif_path: Path) -> MaterialDiagnostics:
         experimental_tc=transition_temperature(mcif_path),
         input_space_group=SpacegroupAnalyzer(nuclear, symprec=NUCLEAR_SYMPREC).get_space_group_number(),
         found_magndata_ordering=(
-            None if ground_state is None else CollinearMagneticStructureAnalyzer(ground_state).matches_ordering(magndata)
+            None
+            if document is None
+            else CollinearMagneticStructureAnalyzer(lowest_ordering(document.heisenberg_model)).matches_ordering(
+                magndata
+            )
         ),
         failed_statics=count_failed_round_statics(flow),
         core_hours=core_hours(controller, flow),
@@ -262,6 +254,11 @@ def model_ground_state_matches_dft(document: ExchangeDocument) -> bool:
     lowest_temperature = int(np.argmin(scan.temperature))
     least_ordered = min(material[lowest_temperature] for material in scan.material_magnetisation)
     return least_ordered >= MIN_GROUND_STATE_ORDER
+
+
+def lowest_ordering(model: HeisenbergModel) -> Structure:
+    """Return the DFT's lowest-energy ordering of `model`, all ions with their output moments."""
+    return model.structures[int(np.argmin(model.energies_per_magnetic_ion))]
 
 
 def mean_moment(model: HeisenbergModel) -> float:
