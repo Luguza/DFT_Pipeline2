@@ -13,10 +13,13 @@ from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 MCIF_DIRECTORY = Path(__file__).resolve().parent / "mcif"
 # Loose enough to undo the small distortion the ordered phase leaves, as the HTFM table does.
 NUCLEAR_SYMPREC = 0.1  # Angstrom
-# Each flow is named "<prefix> <MAGNDATA label>", so the analysis finds it by name.
+# Each flow is named "<prefix> <MAGNDATA label> <run>", so the analysis finds it by name.
 FLOW_NAME_PREFIX = "magndata"
-# The VAMPIRE scan of the refitted model is named "<prefix> <refit marker> <MAGNDATA label>".
+# The VAMPIRE scan of the refitted model is named "<prefix> <refit marker> <MAGNDATA label> <run>".
 REFIT_MARKER = "refit"
+# The benchmark run with the ferromagnetic relaxation before the exchange loop; the first
+# run, with the ground-state search, has no run in its flow names.
+BENCHMARK_RUN = "relaxed"
 # The leading number of e.g. `_transition_temperature 225(2)`; the uncertainty is dropped.
 TRANSITION_TEMPERATURE_PATTERN = re.compile(r"_transition_temperature\s+['\"]?([0-9.]+)")
 
@@ -48,9 +51,9 @@ def transition_temperature(mcif_path: Path) -> float:
 
 def flow_name(mcif_path: Path) -> str:
     """Return the name of the exchange flow of `mcif_path`, from its MAGNDATA label (the file stem)."""
-    return f"{FLOW_NAME_PREFIX} {mcif_path.stem}"
+    return f"{FLOW_NAME_PREFIX} {mcif_path.stem} {BENCHMARK_RUN}"
 
 
 def refit_flow_name(mcif_path: Path) -> str:
     """Return the name of the VAMPIRE flow of the refitted model of `mcif_path`."""
-    return f"{FLOW_NAME_PREFIX} {REFIT_MARKER} {mcif_path.stem}"
+    return f"{FLOW_NAME_PREFIX} {REFIT_MARKER} {mcif_path.stem} {BENCHMARK_RUN}"
