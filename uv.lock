@@ -2448,8 +2448,8 @@ wheels = [
 
 [[package]]
 name = "pymatgen"
-version = "2026.10.24.post1.dev54+g36726f476"
-source = { git = "ssh://git@github.com/Luguza/pymatgen.git?branch=luguza%2Fatomate2-exchange-workflow#36726f4764d29fc0ad671f8385caec23a7adb2f7" }
+version = "2026.10.24.post1.dev55+g335e891db"
+source = { git = "ssh://git@github.com/Luguza/pymatgen.git?branch=luguza%2Fatomate2-exchange-workflow#335e891dbd40dd8b7a0d7cde19a6a0e1d1aa9266" }
 dependencies = [
     { name = "networkx" },
     { name = "pymatgen-core" },

@@ -1,12 +1,12 @@
 """Diagnose, filter and calibrate the Tc of the flow of every .mcif in mcif/.
 
 Reads each flow's ExchangeDocument and job states from the database, refits its model
-on the stable orderings with the number of shells the data supports, and reads that
+on the stable orderings with the given number of shells, and reads that
 refit's VAMPIRE scan (submitted by submit_refits), so changing a rule or a threshold
 needs no new DFT. Writes one row per material, the comparison of
 the calibrations, and a parity plot of the labels against experiment.
 
-Usage, from the repo root: python -m magndata_benchmark.analyze_benchmark <output dir>
+Usage, from the repo root: python -m magndata_benchmark.analyze_benchmark <output dir> --shells <n>
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ from magndata_benchmark.magndata_mcif import (
     refit_flow_name,
     transition_temperature,
 )
-from magndata_benchmark.refit import SelectedModel, select_model
+from magndata_benchmark.refit import Refit, refit_model
 from plotting import GRIDLINE, INK_MUTED, SERIES_COLORS
 
 # Jobs read from each flow.
@@ -98,7 +98,7 @@ class ExchangeDiagnostics:
     rounds: int
     successful_statics: int
     stable_statics: int  # those whose moments stay near the lowest ordering's
-    selected_shells: int
+    shells: int
     fitted_parameters: int  # E0 and the J's
     cross_validated_r_squared: float
     leave_one_out_by_shells: dict[int, float]  # meV per magnetic ion
@@ -153,10 +153,10 @@ def load_exchange_document(controller: JobController, flow: FlowInfo) -> Exchang
     return ExchangeDocument.model_validate(MontyDecoder().process_decoded(output))
 
 
-def load_refit_scan(controller: JobController, mcif_path: Path, selected: SelectedModel) -> VampireOutput | None:
+def load_refit_scan(controller: JobController, mcif_path: Path, refit: Refit) -> VampireOutput | None:
     """Return the VAMPIRE scan of the refitted model of `mcif_path`, or None if it did not complete.
 
-    Raises if the scanned model is not `selected`'s, i.e. the refit changed since submission.
+    Raises if the scanned model is not `refit`'s, i.e. the refit changed since submission.
     """
     flows = controller.get_flows_info(name=refit_flow_name(mcif_path), with_jobs_info=True, sort=[("updated_on", -1)])
     if not flows:
@@ -169,7 +169,7 @@ def load_refit_scan(controller: JobController, mcif_path: Path, selected: Select
     if job_doc is None:
         raise ValueError(f"The VAMPIRE job of {mcif_path.stem} has no job document.")
     scanned: HeisenbergModel = MontyDecoder().process_decoded(job_doc.job.function_args[0])
-    if scanned.ex_params != selected.model.ex_params:
+    if scanned.ex_params != refit.model.ex_params:
         raise ValueError(f"The scan of {mcif_path.stem} is of another model; rerun submit_refits.")
     output = controller.get_job_output(db_id=flow.db_ids[index], load=True)
     return MontyDecoder().process_decoded(output)
@@ -178,13 +178,13 @@ def load_refit_scan(controller: JobController, mcif_path: Path, selected: Select
 # --- Diagnostics ---------------------------------------------------------------------
 
 
-def diagnose(controller: JobController, mcif_path: Path) -> MaterialDiagnostics:
-    """Return the diagnostics of the exchange flow of `mcif_path`."""
+def diagnose(controller: JobController, mcif_path: Path, shells: int) -> MaterialDiagnostics:
+    """Return the diagnostics of the exchange flow of `mcif_path`, refitted with `shells`."""
     flow = find_flow(controller, mcif_path)
     magndata = read_magnetic_structure(mcif_path)
     nuclear = nuclear_structure(magndata)
     document = load_exchange_document(controller, flow)
-    selected = None if document is None else select_model(document.heisenberg_model, document.parent_structure)
+    refit = None if document is None else refit_model(document.heisenberg_model, document.parent_structure, shells)
     return MaterialDiagnostics(
         entry=mcif_path.stem,
         formula=nuclear.composition.reduced_formula,
@@ -201,17 +201,17 @@ def diagnose(controller: JobController, mcif_path: Path) -> MaterialDiagnostics:
         core_hours=core_hours(controller, flow),
         exchange=(
             None
-            if document is None or selected is None
-            else diagnose_exchange(document, selected, load_refit_scan(controller, mcif_path, selected))
+            if document is None or refit is None
+            else diagnose_exchange(document, refit, load_refit_scan(controller, mcif_path, refit))
         ),
     )
 
 
 def diagnose_exchange(
-    document: ExchangeDocument, selected: SelectedModel, scan: VampireOutput | None
+    document: ExchangeDocument, refit: Refit, scan: VampireOutput | None
 ) -> ExchangeDiagnostics:
-    """Return the diagnostics of the loop in `document`, of the `selected` refit and of its `scan`."""
-    model = selected.model
+    """Return the diagnostics of the loop in `document`, of its `refit` and of the refit's `scan`."""
+    model = refit.model
     return ExchangeDiagnostics(
         parent_space_group=SpacegroupAnalyzer(
             document.parent_structure, symprec=NUCLEAR_SYMPREC
@@ -219,11 +219,11 @@ def diagnose_exchange(
         stop_reason=document.stop_reason,
         rounds=len(document.rounds),
         successful_statics=len(document.heisenberg_model.structures),
-        stable_statics=selected.stable_orderings,
-        selected_shells=selected.shells,
+        stable_statics=refit.stable_orderings,
+        shells=refit.shells,
         fitted_parameters=len(model.ex_params),
         cross_validated_r_squared=cross_validated_r_squared(model),
-        leave_one_out_by_shells=selected.leave_one_out_by_shells,
+        leave_one_out_by_shells=refit.leave_one_out_by_shells,
         refit_scanned=scan is not None,
         model_ground_state_matches_dft=scan is not None and model_ground_state_matches_dft(scan),
         mean_moment=mean_moment(model),
@@ -436,11 +436,14 @@ def main() -> None:
     """Diagnose every flow, filter and calibrate, and write the report."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output_directory", type=Path, help="Folder for the table, the comparison and the plot.")
-    output_directory: Path = parser.parse_args().output_directory
+    parser.add_argument("--shells", type=int, required=True, help="Shells of the refitted models.")
+    arguments = parser.parse_args()
+    output_directory: Path = arguments.output_directory
+    shells: int = arguments.shells
     output_directory.mkdir(parents=True, exist_ok=True)
 
     controller = JobController.from_project_name(PROJECT)
-    rows = [diagnose(controller, path) for path in mcif_paths()]
+    rows = [diagnose(controller, path, shells) for path in mcif_paths()]
     kept = [row for row in rows if not failed_rules(row)]
 
     comparison = compare_calibrations(kept)

@@ -4,7 +4,7 @@ One figure per material: magnetisation, specific heat, susceptibility and invers
 susceptibility with its Curie-Weiss fit, stacked over a shared temperature axis,
 with the Monte Carlo and experimental Tc marked.
 
-Usage, from the repo root: python -m magndata_benchmark.plot_scans <output dir>
+Usage, from the repo root: python -m magndata_benchmark.plot_scans <output dir> --shells <n>
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from atomate2.common.schemas.exchange import critical_temperature_or_none
 from exchange import PROJECT
 from magndata_benchmark.analyze_benchmark import find_flow, load_exchange_document, load_refit_scan
 from magndata_benchmark.magndata_mcif import mcif_paths, transition_temperature
-from magndata_benchmark.refit import select_model
+from magndata_benchmark.refit import refit_model
 from plotting import (
     draw_inverse_susceptibility,
     draw_magnetisation,
@@ -83,21 +83,24 @@ def main() -> None:
     """Plot the scan of every refitted model that has one."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output_directory", type=Path, help="Folder for the figures.")
-    output_directory: Path = parser.parse_args().output_directory
+    parser.add_argument("--shells", type=int, required=True, help="Shells of the refitted models.")
+    arguments = parser.parse_args()
+    output_directory: Path = arguments.output_directory
+    shells: int = arguments.shells
     output_directory.mkdir(parents=True, exist_ok=True)
 
     controller = JobController.from_project_name(PROJECT)
     for mcif_path in mcif_paths():
         document = load_exchange_document(controller, find_flow(controller, mcif_path))
-        selected = None if document is None else select_model(document.heisenberg_model, document.parent_structure)
-        scan = None if selected is None else load_refit_scan(controller, mcif_path, selected)
-        if document is None or selected is None or scan is None:
+        refit = None if document is None else refit_model(document.heisenberg_model, document.parent_structure, shells)
+        scan = None if refit is None else load_refit_scan(controller, mcif_path, refit)
+        if document is None or refit is None or scan is None:
             print(f"{mcif_path.stem}: no VAMPIRE scan of the refit, skipped", flush=True)
             continue
         path = output_directory / f"scan_{mcif_path.stem}_{document.formula_pretty}.png"
         plot_scan(
             scan,
-            material_labels(selected.model),
+            material_labels(refit.model),
             critical_temperature_or_none(scan),
             transition_temperature(mcif_path),
             f"{document.formula_pretty} (MAGNDATA {mcif_path.stem})",
