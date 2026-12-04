@@ -1,7 +1,9 @@
 """Diagnose, filter and calibrate the Tc of the flow of every .mcif in mcif/.
 
-Reads each flow's ExchangeDocument and job states from the database, so changing a
-rule or a threshold needs no new DFT. Writes one row per material, the comparison of
+Reads each flow's ExchangeDocument and job states from the database, refits its model
+on the stable orderings with the number of shells the data supports, and reads that
+refit's VAMPIRE scan (submitted by submit_refits), so changing a rule or a threshold
+needs no new DFT. Writes one row per material, the comparison of
 the calibrations, and a parity plot of the labels against experiment.
 
 Usage, from the repo root: python -m magndata_benchmark.analyze_benchmark <output dir>
@@ -10,7 +12,6 @@ Usage, from the repo root: python -m magndata_benchmark.analyze_benchmark <outpu
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -26,11 +27,12 @@ from jobflow_remote.jobs.data import FlowInfo
 from jobflow_remote.jobs.state import JobState
 from monty.json import MontyDecoder
 from pymatgen.analysis.magnetism.analyzer import CollinearMagneticStructureAnalyzer
-from pymatgen.analysis.magnetism.heisenberg import HeisenbergMapper, HeisenbergModel
+from pymatgen.analysis.magnetism.heisenberg import HeisenbergModel
 from pymatgen.core import Structure
+from pymatgen.io.vampire import VampireOutput
 from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 
-from atomate2.common.schemas.exchange import ExchangeDocument, StopReason
+from atomate2.common.schemas.exchange import ExchangeDocument, StopReason, critical_temperature_or_none
 from exchange import PROJECT
 from magndata_benchmark.magndata_mcif import (
     NUCLEAR_SYMPREC,
@@ -38,24 +40,33 @@ from magndata_benchmark.magndata_mcif import (
     mcif_paths,
     nuclear_structure,
     read_magnetic_structure,
+    refit_flow_name,
     transition_temperature,
 )
+from magndata_benchmark.refit import SelectedModel, select_model
+from plotting import GRIDLINE, INK_MUTED, SERIES_COLORS
 
 # Jobs read from each flow.
 EXCHANGE_DOCUMENT_JOB = "build exchange doc"
+VAMPIRE_JOB = "run vampire"
 # A static of the exchange loop is named e.g. "static 2/6 (round 1)".
 STATIC_JOB_PREFIX = "static"
 ROUND_LABEL = "(round "
+# Job fields to load beyond jobflow-remote's default, so JobInfo.run_time is set.
+RUN_TIME_FIELDS = ["start_time", "end_time"]
 
 BOLTZMANN_MEV_PER_K = 0.08617333262
 MEV_PER_EV = 1000.0
 SECONDS_PER_HOUR = 3600.0
-# Refits with the J's of the 1 to MAX_SHELLS shortest bond lengths.
-MAX_SHELLS = 4
+# Induced moments on non-magnetic species (e.g. Sn in FeSn) below this are ignored when
+# the DFT's lowest ordering is compared with MAGNDATA's.
+NONMAGNETIC_MOMENT_THRESHOLD = 0.2  # muB
 
 # Filter start values, tuned on the benchmark.
 MIN_STATICS_PER_PARAMETER = 2
-MAX_MOMENT_RATIO = 1.15  # largest over smallest |m| within one sublattice
+# Below this mean moment of the lowest ordering, the magnetism is itinerant, out of the
+# Heisenberg model's scope.
+MIN_GROUND_STATE_MOMENT = 1.0  # muB
 MAX_RELATIVE_LEAVE_ONE_OUT_ERROR = 0.05  # of the fitted orderings' energy range
 # Smallest material magnetisation at the scan's lowest temperature for the model's
 # Monte Carlo ground state to count as the DFT's lowest ordering.
@@ -73,27 +84,27 @@ CLOSE_RELATIVE_ERROR = 0.5
 TABLE_FILE = "benchmark_table.csv"
 CALIBRATION_FILE = "calibration_comparison.csv"
 PARITY_PLOT_FILE = "parity.png"
-LABEL_COLOR = "#2a78d6"  # blue, first of the repo's series colours
-REMOVED_COLOR = "#1baf7a"  # aqua, second
-INK_MUTED = "#898781"
-GRIDLINE = "#e1e0d9"
+LABEL_COLOR = SERIES_COLORS[0]  # blue
+REMOVED_COLOR = SERIES_COLORS[1]  # aqua
 
 
 @dataclass(frozen=True)
 class ExchangeDiagnostics:
-    """The diagnostics read from one flow's ExchangeDocument."""
+    """The diagnostics of one flow's ExchangeDocument, its refitted model and that model's scan."""
 
     parent_space_group: int
     stop_reason: StopReason
     rounds: int
     successful_statics: int
+    stable_statics: int  # those whose moments stay near the lowest ordering's
+    selected_shells: int
     fitted_parameters: int  # E0 and the J's
-    max_moment_ratio: float
     relative_leave_one_out_error: float
     leave_one_out_by_shells: dict[int, float]  # meV per magnetic ion
+    refit_scanned: bool
     model_ground_state_matches_dft: bool
     mean_moment: float  # muB, of the DFT's lowest ordering
-    monte_carlo_tc: float | None  # K; None if the specific-heat peak was missed
+    monte_carlo_tc: float | None  # K; None if not scanned or the specific-heat peak was missed
     mean_field_tc: float  # K
 
 
@@ -108,7 +119,7 @@ class MaterialDiagnostics:
     found_magndata_ordering: bool | None  # None without an exchange document
     failed_statics: int
     core_hours: float
-    exchange: ExchangeDiagnostics | None  # None if the flow ended without a document
+    exchange: ExchangeDiagnostics | None  # None without a document or a fit on the stable orderings
 
     def as_flat_dict(self) -> dict[str, object]:
         """Return the fields of this record and of its exchange diagnostics in one dict."""
@@ -124,7 +135,7 @@ def find_flow(controller: JobController, mcif_path: Path) -> FlowInfo:
     """Return the newest exchange flow of `mcif_path`, with its jobs' info."""
     flows = controller.get_flows_info(
         name=f"{flow_name(mcif_path)} (*",
-        with_jobs_info=True,
+        with_jobs_info=RUN_TIME_FIELDS,
         sort=[("updated_on", -1)],
     )
     if not flows:
@@ -141,6 +152,28 @@ def load_exchange_document(controller: JobController, flow: FlowInfo) -> Exchang
     return ExchangeDocument.model_validate(MontyDecoder().process_decoded(output))
 
 
+def load_refit_scan(controller: JobController, mcif_path: Path, selected: SelectedModel) -> VampireOutput | None:
+    """Return the VAMPIRE scan of the refitted model of `mcif_path`, or None if it did not complete.
+
+    Raises if the scanned model is not `selected`'s, i.e. the refit changed since submission.
+    """
+    flows = controller.get_flows_info(name=refit_flow_name(mcif_path), with_jobs_info=True, sort=[("updated_on", -1)])
+    if not flows:
+        return None
+    flow = flows[0]
+    index = flow.job_names.index(VAMPIRE_JOB)
+    if flow.job_states[index] != JobState.COMPLETED:
+        return None
+    job_doc = controller.get_job_doc(db_id=flow.db_ids[index])
+    if job_doc is None:
+        raise ValueError(f"The VAMPIRE job of {mcif_path.stem} has no job document.")
+    scanned: HeisenbergModel = MontyDecoder().process_decoded(job_doc.job.function_args[0])
+    if scanned.ex_params != selected.model.ex_params:
+        raise ValueError(f"The scan of {mcif_path.stem} is of another model; rerun submit_refits.")
+    output = controller.get_job_output(db_id=flow.db_ids[index], load=True)
+    return MontyDecoder().process_decoded(output)
+
+
 # --- Diagnostics ---------------------------------------------------------------------
 
 
@@ -150,6 +183,7 @@ def diagnose(controller: JobController, mcif_path: Path) -> MaterialDiagnostics:
     magndata = read_magnetic_structure(mcif_path)
     nuclear = nuclear_structure(magndata)
     document = load_exchange_document(controller, flow)
+    selected = None if document is None else select_model(document.heisenberg_model, document.parent_structure)
     return MaterialDiagnostics(
         entry=mcif_path.stem,
         formula=nuclear.composition.reduced_formula,
@@ -158,33 +192,41 @@ def diagnose(controller: JobController, mcif_path: Path) -> MaterialDiagnostics:
         found_magndata_ordering=(
             None
             if document is None
-            else CollinearMagneticStructureAnalyzer(lowest_ordering(document.heisenberg_model)).matches_ordering(
-                magndata
-            )
+            else CollinearMagneticStructureAnalyzer(
+                lowest_ordering(document.heisenberg_model), threshold_nonmag=NONMAGNETIC_MOMENT_THRESHOLD
+            ).matches_ordering(magndata)
         ),
         failed_statics=count_failed_round_statics(flow),
         core_hours=core_hours(controller, flow),
-        exchange=None if document is None else diagnose_exchange(document),
+        exchange=(
+            None
+            if document is None or selected is None
+            else diagnose_exchange(document, selected, load_refit_scan(controller, mcif_path, selected))
+        ),
     )
 
 
-def diagnose_exchange(document: ExchangeDocument) -> ExchangeDiagnostics:
-    """Return the diagnostics of the fit and the Monte Carlo run in `document`."""
-    model = document.heisenberg_model
+def diagnose_exchange(
+    document: ExchangeDocument, selected: SelectedModel, scan: VampireOutput | None
+) -> ExchangeDiagnostics:
+    """Return the diagnostics of the loop in `document`, of the `selected` refit and of its `scan`."""
+    model = selected.model
     return ExchangeDiagnostics(
         parent_space_group=SpacegroupAnalyzer(
             document.parent_structure, symprec=NUCLEAR_SYMPREC
         ).get_space_group_number(),
         stop_reason=document.stop_reason,
         rounds=len(document.rounds),
-        successful_statics=len(model.structures),
+        successful_statics=len(document.heisenberg_model.structures),
+        stable_statics=selected.stable_orderings,
+        selected_shells=selected.shells,
         fitted_parameters=len(model.ex_params),
-        max_moment_ratio=max_moment_ratio(model),
         relative_leave_one_out_error=relative_leave_one_out_error(model),
-        leave_one_out_by_shells=leave_one_out_by_shells(model, document.parent_structure),
-        model_ground_state_matches_dft=model_ground_state_matches_dft(document),
+        leave_one_out_by_shells=selected.leave_one_out_by_shells,
+        refit_scanned=scan is not None,
+        model_ground_state_matches_dft=scan is not None and model_ground_state_matches_dft(scan),
         mean_moment=mean_moment(model),
-        monte_carlo_tc=document.critical_temperature,
+        monte_carlo_tc=None if scan is None else critical_temperature_or_none(scan),
         mean_field_tc=mean_field_tc(model),
     )
 
@@ -197,60 +239,19 @@ def count_failed_round_statics(flow: FlowInfo) -> int:
     )
 
 
-def max_moment_ratio(model: HeisenbergModel) -> float:
-    """Return the largest max |m| / min |m| over the sublattices, across all orderings."""
-    moments_by_sublattice: defaultdict[int, list[float]] = defaultdict(list)
-    for structure, sublattice_ids in zip(model.magnetic_structures, model.sublattice_ids, strict=True):
-        for sublattice, magmom in zip(sublattice_ids, structure.site_properties["magmom"], strict=True):
-            moments_by_sublattice[sublattice].append(abs(float(magmom)))
-    return max(max(moments) / min(moments) for moments in moments_by_sublattice.values())
-
-
 def relative_leave_one_out_error(model: HeisenbergModel) -> float:
     """Return the fit's leave-one-out error over the energy range of its orderings."""
     energy_range = float(np.ptp(model.energies_per_magnetic_ion)) * MEV_PER_EV
     return model.leave_one_out_error / energy_range
 
 
-def leave_one_out_by_shells(model: HeisenbergModel, parent: Structure) -> dict[int, float]:
-    """Return the leave-one-out error of refits of `model`'s orderings with 1 to MAX_SHELLS shells."""
-    return {
-        shells: HeisenbergMapper(
-            model.structures, model.energies, parent, cutoff=cutoff, symprec=model.symprec
-        )
-        .get_heisenberg_model()
-        .leave_one_out_error
-        for shells, cutoff in shell_cutoffs(model).items()
-    }
-
-
-def shell_cutoffs(model: HeisenbergModel) -> dict[int, float]:
-    """Return a cutoff that keeps the n shortest bond lengths of `model`, for n = 1 to MAX_SHELLS.
-
-    Only the lengths within the model's own cutoff count, so a model with fewer
-    lengths gets fewer entries.
-    """
-    lengths: list[float] = []
-    for length in sorted(model.dists.values()):
-        if not lengths or length - lengths[-1] > model.symprec:
-            lengths.append(length)
-    cutoffs: dict[int, float] = {}
-    for shells in range(1, min(MAX_SHELLS, len(lengths)) + 1):
-        is_outermost = shells == len(lengths)
-        cutoffs[shells] = model.cutoff if is_outermost else (lengths[shells - 1] + lengths[shells]) / 2
-    return cutoffs
-
-
-def model_ground_state_matches_dft(document: ExchangeDocument) -> bool:
+def model_ground_state_matches_dft(scan: VampireOutput) -> bool:
     """Return whether the fitted model's ground state is the DFT's lowest ordering.
 
     VAMPIRE starts from that ordering, one material per (sublattice, spin sign). If the
     model prefers another state, some material loses its order even at the lowest
     temperature of the scan.
     """
-    scan = document.vampire_output
-    if scan is None:
-        return False
     lowest_temperature = int(np.argmin(scan.temperature))
     least_ordered = min(material[lowest_temperature] for material in scan.material_magnetisation)
     return least_ordered >= MIN_GROUND_STATE_ORDER
@@ -297,14 +298,15 @@ def failed_rules(row: MaterialDiagnostics) -> list[str]:
     """Return the name of each filter rule `row` fails; empty means its Tc is a label."""
     exchange = row.exchange
     if exchange is None:
-        return ["no exchange document"]
+        return ["no exchange fit"]
     rules = {
         "space group changed": row.input_space_group != exchange.parent_space_group,
-        "too few statics": exchange.successful_statics < MIN_STATICS_PER_PARAMETER * exchange.fitted_parameters,
-        "moments unstable": exchange.max_moment_ratio > MAX_MOMENT_RATIO,
+        "moment too small": exchange.mean_moment < MIN_GROUND_STATE_MOMENT,
+        "too few statics": exchange.stable_statics < MIN_STATICS_PER_PARAMETER * exchange.fitted_parameters,
         "fit poor": exchange.relative_leave_one_out_error > MAX_RELATIVE_LEAVE_ONE_OUT_ERROR,
-        "model ground state differs": not exchange.model_ground_state_matches_dft,
-        "no transition": exchange.monte_carlo_tc is None,
+        "not scanned": not exchange.refit_scanned,
+        "model ground state differs": exchange.refit_scanned and not exchange.model_ground_state_matches_dft,
+        "no transition": exchange.refit_scanned and exchange.monte_carlo_tc is None,
     }
     return [rule for rule, failed in rules.items() if failed]
 

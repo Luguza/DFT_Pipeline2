@@ -32,21 +32,18 @@ from monty.json import MontyDecoder
 from pymatgen.analysis.magnetism.analyzer import CollinearMagneticStructureAnalyzer
 from pymatgen.io.vampire import VampireOutput
 
+from plotting import (
+    GRIDLINE,
+    INK_MUTED,
+    SERIES_COLORS,
+    draw_inverse_susceptibility,
+    draw_magnetisation,
+    draw_susceptibility,
+    mark_transitions,
+)
+
 PROJECT = "dft_pipeline2"
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
-
-SERIES_COLORS = [
-    "#2a78d6",  # blue
-    "#1baf7a",  # aqua
-    "#eda100",  # yellow
-    "#008300",  # green
-    "#4a3aa7",  # violet
-    "#e34948",  # red
-    "#e87ba4",  # magenta
-    "#eb6834",  # orange
-]
-INK_MUTED = "#898781"
-GRIDLINE = "#e1e0d9"
 
 # Magnetic ordering type -> colour. Fixed assignment, never cycled, so a given
 # type keeps its colour across materials and across runs with different type mixes.
@@ -55,19 +52,6 @@ ORDERING_COLORS = {
     "AFM": SERIES_COLORS[7],  # orange
     "FiM": SERIES_COLORS[1],  # aqua
 }
-
-
-# Curie-Weiss fit window (see ``curie_weiss_fit``): the lowest temperature the
-# window may reach, in units of T_c; the top fraction of the allowed range taken
-# as certainly linear; how many standard errors the leading edge of the window
-# may drift off the line before it stops widening; how many candidates in a row
-# must fail that test to stop the widening; and the number of points the edge
-# test averages over, which is also the shortest window worth fitting.
-CW_TC_FLOOR = 1.5
-CW_ANCHOR_FRAC = 0.25
-CW_NOISE_TOL = 2.0
-CW_STOP_RUN = 3
-CW_MIN_POINTS = 8
 
 
 EXCHANGE_JOB = "build exchange doc"
@@ -132,14 +116,6 @@ def scan_table(vampire_output: VampireOutput) -> pd.DataFrame:
     return pd.DataFrame(table)
 
 
-def mark_critical_temperature(ax: plt.Axes, tc: float | None) -> None:
-    """Draw T_c on `ax` as a dashed line, unless the scan missed the transition."""
-    if tc is None:
-        print("The VAMPIRE scan missed the transition; no T_c line.")
-        return
-    ax.axvline(tc, color=INK_MUTED, ls="--", lw=1.5, label=f"$T_c$ = {tc:.0f} K")
-
-
 def material_moments(doc: dict) -> dict[int, tuple[str, str, float]]:
     """Per-material saturation moments M_sat that Vampire normalizes to.
 
@@ -178,262 +154,79 @@ def material_moments(doc: dict) -> dict[int, tuple[str, str, float]]:
     }
 
 
+def material_labels(doc: dict) -> list[str]:
+    """Return a legend label per VAMPIRE material, e.g. "Mn ↑ (M_s = 4.60 muB)"."""
+    arrows = {"up": r"$\uparrow$", "down": r"$\downarrow$"}
+    return [
+        rf"{element} {arrows[spin]} ($M_s$ = {moment:.2f} $\mu_B$)"
+        for element, spin, moment in material_moments(doc).values()
+    ]
+
+
+def save_scan_figure(figure: plt.Figure, axes: plt.Axes, doc: dict, path: Path) -> None:
+    """Title, label and save a single-panel scan figure of `doc` to `path`."""
+    axes.set_xlabel("Temperature (K)")
+    axes.set_title(f"{doc.get('formula_pretty', '')} Vampire Monte Carlo".strip())
+    axes.legend(frameon=False)
+    figure.tight_layout()
+    figure.savefig(path, dpi=300)
+    plt.close(figure)
+    print(f"Wrote {path}")
+
+
 def plot_magnetization(doc: dict, outdir: Path, save_df=False) -> None:
     """Plot the Vampire M(T) curves with the critical temperature marked."""
     if not doc.get("vampire_output"):
         print("Exchange doc has no vampire output; skipping magnetization plot.")
         return
 
-    vout = load_vampire_output(doc)
-    df = scan_table(vout)
+    scan = load_vampire_output(doc)
     if save_df:
         out = outdir / "magnetization.csv"
-        df.to_csv(out, index=False)
+        scan_table(scan).to_csv(out, index=False)
         print(f"Wrote {out}")
-    tc = doc["critical_temperature"]
-    moments = material_moments(doc)
 
-    fig, ax = plt.subplots(figsize=(6, 4))
-    ax.plot(df["T"], df["m_total"], color=SERIES_COLORS[0], lw=2, label="total")
-    for i in range(len(vout.material_magnetisation)):
-        mat_id = i + 1
-        if mat_id in moments:
-            element, spin, m_s = moments[mat_id]
-            arrow = r"$\uparrow$" if spin == "up" else r"$\downarrow$"
-            label = f"{element} {arrow} ($M_s$ = {m_s:.2f} $\\mu_B$)"
-        else:
-            label = f"material {mat_id}"
-        ax.plot(
-            df["T"],
-            df[f"m_{mat_id}"],
-            color=SERIES_COLORS[(i + 1) % len(SERIES_COLORS)],
-            # marker=".",
-            lw=2,
-            alpha=0.5,
-            label=label,
-        )
-    mark_critical_temperature(ax, tc)
-
-    for mat_id, (element, spin, m_s) in moments.items():
-        print(f"M_sat (material {mat_id}, {element} {spin}) = {m_s:.2f} muB")
-
-    ax.set_xlabel("Temperature (K)")
-    ax.set_ylabel(r"$M / M_\mathrm{sat}$")
-    ax.set_title(f"{doc.get('formula_pretty', '')} Vampire Monte Carlo".strip())
-    ax.grid(color=GRIDLINE, lw=0.5)
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.legend(frameon=False)
-    fig.tight_layout()
-
-    out = outdir / "magnetization.png"
-    fig.savefig(out, dpi=300)
-    plt.close(fig)
-    print(f"Wrote {out}")
+    figure, axes = plt.subplots(figsize=(6, 4))
+    draw_magnetisation(axes, scan, material_labels(doc))
+    mark_transitions(axes, doc["critical_temperature"])
+    save_scan_figure(figure, axes, doc, outdir / "magnetization.png")
 
 
 def plot_susceptibility(doc: dict, outdir: Path) -> None:
-    """Plot the Vampire susceptibility curves with the critical temperature marked.
-
-    Mirrors ``plot_magnetization``: the susceptibility of the magnetisation
-    length X_m is the bold curve and X_x/X_y/X_z its spatial components. T_c
-    comes from the steepest drop of the sublattice magnetisation, not from the
-    chi peak, so the two give an independent check on each other.
-    """
+    """Plot the Vampire susceptibility, mean and x/y/z components, with the critical temperature marked."""
     if not doc.get("vampire_output"):
         print("Exchange doc has no vampire output; skipping susceptibility plot.")
         return
 
-    df = scan_table(load_vampire_output(doc))
-    tc = doc["critical_temperature"]
-
-    fig, ax = plt.subplots(figsize=(6, 4))
-    ax.plot(df["T"], df["X_m"], color=SERIES_COLORS[0], lw=2, label="mean")
-    for i, comp in enumerate("xyz"):
-        ax.plot(
-            df["T"],
-            df[f"X_{comp}"],
-            color=SERIES_COLORS[(i + 1) % len(SERIES_COLORS)],
-            lw=2,
-            alpha=0.5,
-            label=rf"$\chi_{comp}$",
-        )
-    mark_critical_temperature(ax, tc)
-
-    ax.set_xlabel("Temperature (K)")
-    ax.set_ylabel(r"Susceptibility $\chi$")
-    ax.set_title(f"{doc.get('formula_pretty', '')} Vampire Monte Carlo".strip())
-    ax.grid(color=GRIDLINE, lw=0.5)
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.legend(frameon=False)
-    fig.tight_layout()
-
-    out = outdir / "susceptibility.png"
-    fig.savefig(out, dpi=300)
-    plt.close(fig)
-    print(f"Wrote {out}")
-
-
-def curie_weiss_fit(t: np.ndarray, inv_chi: np.ndarray, tc: float) -> dict | None:
-    """Fit 1/chi = a (T - theta) over the widest window that is still linear.
-
-    The window always ends at the highest temperature sampled and grows
-    downwards; the search never reaches below ``CW_TC_FLOOR * T_c``, because
-    the critical region bends 1/chi over long before T_c itself and a window
-    that dips into it drags the intercept towards the Monte Carlo T_c - which
-    would make the mean-field estimate agree with it for the wrong reason.
-
-    "Still linear" is judged against the run's own noise: the topmost
-    ``CW_ANCHOR_FRAC`` of the allowed points is taken as certainly linear and
-    its residual scatter is the reference sigma. The start is then walked down
-    point by point, and each candidate is judged on the *mean* residual of the
-    lowest ``CW_MIN_POINTS`` points in the window, accepted while that stays
-    within ``CW_NOISE_TOL`` standard errors of zero. Testing the leading edge
-    rather than the scatter of the whole window is what makes the cut sharp:
-    a bend that has only reached the bottom few points is diluted to nothing in
-    a residual RMS taken over a hundred, but it biases those points one way, so
-    averaging them (noise falls as 1/sqrt(n), bias does not) sees it.
-
-    It takes ``CW_STOP_RUN`` rejections in a row to stop the walk, and the
-    window keeps the last accepted start, so it stays contiguous with the tail.
-    Requiring a run is what separates noise from curvature: a lone point can
-    scatter past the threshold anywhere in the linear region and would otherwise
-    cut the window far above the real bend, while curvature only grows once it
-    starts, so it fails every candidate from there down.
-
-    Returns ``None`` when too few points sit above the floor to fit, otherwise
-    ``{"t_start", "slope", "intercept", "theta", "n", "sigma"}`` with ``theta``
-    the x-intercept, i.e. the mean-field T_C.
-    """
-    order = np.argsort(t)
-    t, inv_chi = t[order], inv_chi[order]
-
-    def fit(start: int) -> tuple[float, float, float, float]:
-        """Line over ``t[start:]``: slope, intercept, scatter, edge bias.
-
-        The edge bias is the mean residual of the lowest ``CW_MIN_POINTS``
-        points, i.e. the end of the window where curvature creeps in first.
-        """
-        slope, intercept = np.polyfit(t[start:], inv_chi[start:], 1)
-        resid = inv_chi[start:] - (slope * t[start:] + intercept)
-        dof = max(len(resid) - 2, 1)
-        sigma = float(np.sqrt(np.sum(resid**2) / dof))
-        return slope, intercept, sigma, float(np.mean(resid[:CW_MIN_POINTS]))
-
-    (above,) = np.nonzero(t >= CW_TC_FLOOR * tc)
-    if len(above) < 2 * CW_MIN_POINTS:
-        return None
-    first = int(above[0])
-
-    # Anchor: the top slice of the allowed range, never shorter than the minimum
-    # window, fitted on its own to measure the scatter of pure linear data.
-    anchor = min(
-        len(t) - int(round(CW_ANCHOR_FRAC * len(above))), len(t) - CW_MIN_POINTS
-    )
-    sigma_ref = fit(anchor)[2]
-    max_bias = CW_NOISE_TOL * sigma_ref / np.sqrt(CW_MIN_POINTS)
-
-    best = anchor
-    failures = 0
-    for start in range(anchor - 1, first - 1, -1):
-        if abs(fit(start)[3]) > max_bias:
-            failures += 1
-            if failures >= CW_STOP_RUN:
-                break
-        else:
-            failures = 0
-            best = start
-
-    slope, intercept, sigma, _ = fit(best)
-    if slope <= 0:  # no paramagnetic tail to extrapolate along
-        return None
-    return {
-        "t_start": float(t[best]),
-        "slope": float(slope),
-        "intercept": float(intercept),
-        "theta": float(-intercept / slope),
-        "n": len(t) - best,
-        "sigma": sigma,
-    }
+    figure, axes = plt.subplots(figsize=(6, 4))
+    draw_susceptibility(axes, load_vampire_output(doc), with_components=True)
+    mark_transitions(axes, doc["critical_temperature"])
+    save_scan_figure(figure, axes, doc, outdir / "susceptibility.png")
 
 
 def plot_inverse_susceptibility(doc: dict, outdir: Path) -> None:
-    """Plot 1/chi against temperature with the Curie-Weiss fit of its tail.
-
-    Only the mean susceptibility X_m is inverted: the spatial components of
-    ``plot_susceptibility`` are an order of magnitude noisier, and dividing by
-    them turns that noise into spikes that would set the y-scale. Non-positive
-    X_m values (none in practice, but a Monte Carlo run can produce them) are
-    dropped rather than inverted.
-
-    Above T_c the curve approaches the Curie-Weiss straight line
-    1/chi = a (T - theta) (see ``curie_weiss_fit`` for how the fit window is
-    chosen).
-    """
+    """Plot 1/chi against temperature with the Curie-Weiss fit of its tail."""
     if not doc.get("vampire_output"):
         print("Exchange doc has no vampire output; skipping inverse susceptibility.")
         return
 
-    df = scan_table(load_vampire_output(doc))
     tc = doc["critical_temperature"]
-
-    df = df[df["X_m"] > 0]
-    if df.empty:
-        print("No positive X_m values; skipping inverse susceptibility plot.")
-        return
-
-    t = df["T"].to_numpy(dtype=float)
-    inv_chi = 1.0 / df["X_m"].to_numpy(dtype=float)
-
-    fig, ax = plt.subplots(figsize=(6, 4))
-    ax.plot(t, inv_chi, color=SERIES_COLORS[0], lw=2, label="mean")
-    mark_critical_temperature(ax, tc)
-
-    # The fit window starts above T_c, so it needs one.
-    cw = curie_weiss_fit(t, inv_chi, tc) if tc is not None else None
-    if cw is None:
+    figure, axes = plt.subplots(figsize=(6, 4))
+    fit = draw_inverse_susceptibility(axes, load_vampire_output(doc), tc)
+    mark_transitions(axes, tc)
+    if fit is None:
         print("No T_c or too few points above the critical region; no Curie-Weiss fit.")
     else:
-        # Extrapolate from the intercept up through the fitted window, and shade
-        # the window itself so the extrapolated part is never mistaken for data.
-        line_t = np.array([cw["theta"], t.max()])
-        ax.plot(
-            line_t,
-            cw["slope"] * line_t + cw["intercept"],
-            color=SERIES_COLORS[5],
-            ls="--",
-            lw=1.5,
-            label=(
-                rf"Curie-Weiss fit ($T \geq$ {cw['t_start']:.0f} K)"
-                "\n"
-                rf"$\theta$ = {cw['theta']:.0f} K "
-            ),
-        )
-        ax.axvspan(cw["t_start"], t.max(), color=SERIES_COLORS[5], alpha=0.07, lw=0)
-        ax.scatter(cw["theta"], 0.0, color=SERIES_COLORS[5], s=30, zorder=4)
-        ax.set_ylim(bottom=0)
-        ax.set_xlim(left=min(0.0, cw["theta"]) - 0.02 * t.max())
         print(
-            f"Curie-Weiss fit over T >= {cw['t_start']:.0f} K ({cw['n']} points): "
-            f"theta = {cw['theta']:.0f} K vs Monte Carlo T_c = {tc:.0f} K"
+            f"Curie-Weiss fit over T >= {fit['t_start']:.0f} K ({fit['n']:.0f} points): "
+            f"theta = {fit['theta']:.0f} K vs Monte Carlo T_c = {tc:.0f} K"
         )
-        if cw["theta"] <= 0:
+        if fit["theta"] <= 0:
             print(
                 "  theta < 0: the tail is a ferrimagnetic/antiferromagnetic "
                 "hyperbola, so this is the asymptotic theta, not T_C(MFT)."
             )
-
-    ax.set_xlabel("Temperature (K)")
-    ax.set_ylabel(r"Inverse susceptibility $1/\chi$")
-    ax.set_title(f"{doc.get('formula_pretty', '')} Vampire Monte Carlo".strip())
-    ax.grid(color=GRIDLINE, lw=0.5)
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.legend(frameon=False)
-    fig.tight_layout()
-
-    out = outdir / "inverse_susceptibility.png"
-    fig.savefig(out, dpi=300)
-    plt.close(fig)
-    print(f"Wrote {out}")
+    save_scan_figure(figure, axes, doc, outdir / "inverse_susceptibility.png")
 
 
 def plot_exchange_graph(doc: dict, outdir: Path) -> None:

@@ -10,6 +10,7 @@ import argparse
 from jobflow import Flow
 from jobflow_remote import set_run_config, submit_flow
 from mp_api.client import MPRester
+from pymatgen.analysis.magnetism.heisenberg import HeisenbergModel
 from pymatgen.core import Structure
 from pymatgen.io.vampire import MonteCarloSettings
 
@@ -56,10 +57,13 @@ def exchange_maker(name: str) -> ExchangeMaker:
         ),
         relax_maker=relax_maker(),
         heisenberg_settings=HEISENBERG_SETTINGS,
-        vampire_maker=VampireMaker(
-            settings=MonteCarloSettings(max_temperature=MAX_TEMPERATURE)
-        ),
+        vampire_maker=vampire_maker(),
     )
+
+
+def vampire_maker() -> VampireMaker:
+    """Return the maker of the VAMPIRE temperature scan of a fitted model."""
+    return VampireMaker(settings=MonteCarloSettings(max_temperature=MAX_TEMPERATURE))
 
 
 def assign_workers(flow: Flow) -> None:
@@ -74,6 +78,13 @@ def submit_structure(structure: Structure, name: str) -> None:
     if "magmom" in structure.site_properties:
         structure.remove_site_property("magmom")
     flow = exchange_maker(name=name).make(structure)
+    assign_workers(flow)
+    submit_flow(flow, worker=PYTHON_WORKER, project=PROJECT)
+
+
+def submit_vampire(model: HeisenbergModel, name: str) -> None:
+    """Submit a flow named `name` that runs only the VAMPIRE scan of `model`."""
+    flow = Flow([vampire_maker().make(model)], name=name)
     assign_workers(flow)
     submit_flow(flow, worker=PYTHON_WORKER, project=PROJECT)
 
