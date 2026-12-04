@@ -23,3 +23,8 @@ atomate2 = { git = "ssh://git@github.com/Luguza/atomate2.git", branch = "exchang
 pymatgen = { git = "ssh://git@github.com/Luguza/pymatgen.git", branch = "luguza/atomate2-exchange-workflow" }
 pymatgen-core = { git = "ssh://git@github.com/Luguza/pymatgen-core.git", branch = "luguza/atomate2-exchange-workflow" }
 jobflow-remote = { git = "ssh://git@github.com/Luguza/jobflow-remote.git", branch = "develop" }
+
+[dependency-groups]
+slides = [
+    "crystal-toolkit>=2026.7.20",
+]
