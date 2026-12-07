@@ -79,8 +79,8 @@ MONTE_CARLO_QUANTUM = "monte_carlo_quantum"  # times (S+1)/S
 CALIBRATION_CANDIDATES = (MONTE_CARLO, MONTE_CARLO_QUANTUM)
 # A moment below 1 muB still counts as spin 1/2, the smallest spin.
 MIN_TWICE_SPIN = 1
-# A label counts as close if it is within this fraction of experiment.
-CLOSE_RELATIVE_ERROR = 0.5
+# A label counts as close if it is within this factor of experiment, above or below.
+CLOSE_FACTOR = 1.5
 
 TABLE_FILE = "benchmark_table.csv"
 CALIBRATION_FILE = "calibration_comparison.csv"
@@ -342,17 +342,22 @@ def compare_calibrations(kept: list[MaterialDiagnostics]) -> pd.DataFrame:
     for candidate in CALIBRATION_CANDIDATES:
         pairs = [(tc, row.experimental_tc) for row in kept if (tc := uncalibrated_tcs(row)[candidate]) is not None]
         predicted, experimental = np.array(pairs).T
-        relative_errors = np.abs(leave_one_out_calibrated(predicted, experimental) - experimental) / experimental
+        errors = log_errors(leave_one_out_calibrated(predicted, experimental), experimental)
         comparison.append(
             {
                 "candidate": candidate,
                 "materials": len(pairs),
                 "k": fit_scale(predicted, experimental),
-                "median_relative_error": float(np.median(relative_errors)),
-                "share_close": float(np.mean(relative_errors <= CLOSE_RELATIVE_ERROR)),
+                "median_error_factor": float(np.exp(np.median(errors))),
+                "share_close": float(np.mean(errors <= np.log(CLOSE_FACTOR))),
             }
         )
     return pd.DataFrame(comparison)
+
+
+def log_errors(predicted: np.ndarray, experimental: np.ndarray) -> np.ndarray:
+    """Return |ln(predicted / experimental)|, so a factor too high and too low weigh the same."""
+    return np.abs(np.log(predicted / experimental))
 
 
 def fit_scale(predicted: np.ndarray, experimental: np.ndarray) -> float:
@@ -393,12 +398,12 @@ def plot_parity(table: pd.DataFrame, path: Path) -> None:
     limits = np.array([all_values.min() * 0.7, all_values.max() * 1.4])
     axes.fill_between(
         limits,
-        limits * (1 - CLOSE_RELATIVE_ERROR),
-        limits * (1 + CLOSE_RELATIVE_ERROR),
+        limits / CLOSE_FACTOR,
+        limits * CLOSE_FACTOR,
         color=GRIDLINE,
         alpha=0.6,
         linewidth=0,
-        label=f"within {CLOSE_RELATIVE_ERROR:.0%}",
+        label=f"within a factor {CLOSE_FACTOR}",
     )
     axes.plot(limits, limits, color=INK_MUTED, linewidth=1)
 
@@ -448,13 +453,13 @@ def main() -> None:
 
     comparison = compare_calibrations(kept)
     comparison.to_csv(output_directory / CALIBRATION_FILE, index=False)
-    best_candidate = str(comparison.loc[comparison["median_relative_error"].idxmin(), "candidate"])
+    best_candidate = str(comparison.loc[comparison["median_error_factor"].idxmin(), "candidate"])
     labels = label_temperatures(kept, best_candidate)
 
     table = pd.DataFrame([row.as_flat_dict() for row in rows])
     table["failed_rules"] = ["; ".join(failed_rules(row)) for row in rows]
     table["tc_label"] = table["entry"].map(labels)
-    table["log_error"] = np.abs(np.log(table["tc_label"] / table["experimental_tc"]))
+    table["log_error"] = log_errors(table["tc_label"].to_numpy(), table["experimental_tc"].to_numpy())
     table.to_csv(output_directory / TABLE_FILE, index=False)
     plot_parity(table, output_directory / PARITY_PLOT_FILE)
 
