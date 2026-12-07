@@ -39,7 +39,7 @@ also stable between k and k+1 shells.
 Flows `magndata mcshells<k> <entry> relaxed`:
 MnF2 (0.15) k=2,3; NiO (1.800) 2,3; Cr2O3 (0.59) 4,5; Fe2O3 (0.65) 4,5; Mn2As (1.132) 1,4.
 
-Result (9 of 10 done; NiO k=3 still running), Tc in K, mean field → Monte Carlo:
+Result, Tc in K, mean field → Monte Carlo:
 
 | Material | k | MF k / k+1 | MC k / k+1 | MC change |
 | --- | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ Result (9 of 10 done; NiO k=3 still running), Tc in K, mean field → Monte Carl
 | Cr2O3 | 4, 5 | 187 / 189 | 130 / 135 | 4 % |
 | Fe2O3 | 4, 5 | 802 / 796 | 635 / 620 | 2 % |
 | Mn2As | 1, 4 | 702 / 708 | 450 / 515 | 14 % |
-| NiO | 2, 3 | 368 / 368 | 250 / — | — |
+| NiO | 2, 3 | 368 / 368 | 250 / 260 | 4 % |
 
 All model ground states match the lowest DFT ordering. Mn2As breaks the mean-field
 criterion: MF agrees to 1 %, MC moves 14 %, because adding J5 halves J1 (9.4 → 4.0
