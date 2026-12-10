@@ -123,6 +123,17 @@ lowest ordering. Not yet checked on the benchmark.
 
 ## Next
 
+0. Shell-loop benchmark, submitted 2026-12-10 overnight: MnF2, NiO, Cr2O3, Fe2O3,
+   Mn2As and FeSn on their relaxed parents, commensurate parent mesh (atomate2
+   `d4bda830`, pymatgen `bbd97a3c`). Compare its Tc and statics with the replay in
+   [exchange_redesign_checks.md](exchange_redesign_checks.md).
+   Then restructure (decided 2026-12-10, no change in results): the exchange matrix
+   is the design matrix, so pymatgen should build it in one function, used by the
+   fit, its dropped-J step, the predicted energies and atomate2's selection.
+   `ParentCell.design_matrix` and the sign matrix in `_exchange_matrix` now
+   duplicate it. atomate2 should map each candidate onto the parent once, not on
+   every call. Open: candidates have no energy, and the mapping depends on the
+   shell count. The details are for whoever does it.
 1. Build the open avenues into the loop: stable orderings, shells per material,
    commensurate k-points. Explain the wrong ground states first.
 2. Check the MAGNDATA-free filter on the benchmark.
