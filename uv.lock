@@ -185,8 +185,8 @@ wheels = [
 
 [[package]]
 name = "atomate2"
-version = "0.0.1.post3363+gff383ee8"
-source = { git = "ssh://git@github.com/Luguza/atomate2.git?branch=exchange-workflow#ff383ee87fe60c8d1f555c5582689d583f7c2538" }
+version = "0.0.1.post3365+gc9fe9523"
+source = { git = "ssh://git@github.com/Luguza/atomate2.git?branch=exchange-workflow#c9fe9523f3f76df8403c448f7806fb7adef18b27" }
 dependencies = [
     { name = "click" },
     { name = "custodian" },
@@ -2457,8 +2457,8 @@ dependencies = [
 
 [[package]]
 name = "pymatgen-core"
-version = "2026.10.31.post1.dev29+gc297578c8"
-source = { git = "ssh://git@github.com/Luguza/pymatgen-core.git?branch=luguza%2Fatomate2-exchange-workflow#c297578c88a60188f9e7192290f13e811e1e7d49" }
+version = "2026.10.31.post1.dev30+g63fb874b7"
+source = { git = "ssh://git@github.com/Luguza/pymatgen-core.git?branch=luguza%2Fatomate2-exchange-workflow#63fb874b7f8dde7c65899679cbdba8eb3dead983" }
 dependencies = [
     { name = "bibtexparser" },
     { name = "joblib" },

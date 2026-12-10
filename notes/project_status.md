@@ -97,11 +97,11 @@ The checks behind these are logged in
 **Shell count chosen per material.** Why: no fixed cutoff serves all materials. The
 shell sweep showed that Tc settles once the shell count is high enough (within 2 %),
 and that a mean-field Tc agrees with an energy-based estimate where the fit is good.
-Proposal: loop over shells, and stop when Tc from k and k+1 shells agree with ~2
-orderings per parameter. The Monte Carlo check (10 VAMPIRE jobs) agrees for MnF2,
-Cr2O3 and Fe2O3 (≤ 4 %). Mean field alone is not enough, and the fit can silently drop
-J's it cannot separate, which fakes convergence (Mn2As). The current rule adds a
-dropped-J guard and a Monte Carlo confirmation: see "Current stopping rule" in
+Implemented in atomate2 (2026-12-10): loop over shells; converge when the fit at k is
+good (CV R² ≥ 0.95), no J moved from k-1 within 2 standard errors, no J is dropped and
+the predicted lowest ordering is computed. A replay on the benchmark's statics
+converges MnF2, NiO, Cr2O3 and Fe2O3 with the same Tc in 8–14 statics instead of
+12–36; see "Current stopping rule" in
 [exchange_redesign_checks.md](exchange_redesign_checks.md).
 
 **Commensurate k-point meshes across supercells.** Why: a reviewer of atomate2 #1528

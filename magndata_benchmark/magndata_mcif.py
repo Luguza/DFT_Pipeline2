@@ -20,6 +20,8 @@ REFIT_MARKER = "refit"
 # The benchmark run with the ferromagnetic relaxation before the exchange loop; the first
 # run, with the ground-state search, has no run in its flow names.
 BENCHMARK_RUN = "relaxed"
+# The run of the shell loop, on the relaxed parents of BENCHMARK_RUN.
+SHELL_LOOP_RUN = "shell loop"
 # The leading number of e.g. `_transition_temperature 225(2)`; the uncertainty is dropped.
 TRANSITION_TEMPERATURE_PATTERN = re.compile(r"_transition_temperature\s+['\"]?([0-9.]+)")
 
@@ -49,9 +51,9 @@ def transition_temperature(mcif_path: Path) -> float:
     return float(match.group(1))
 
 
-def flow_name(mcif_path: Path) -> str:
-    """Return the name of the exchange flow of `mcif_path`, from its MAGNDATA label (the file stem)."""
-    return f"{FLOW_NAME_PREFIX} {mcif_path.stem} {BENCHMARK_RUN}"
+def flow_name(mcif_path: Path, run: str = BENCHMARK_RUN) -> str:
+    """Return the name of the exchange flow of `mcif_path` in `run`, from its MAGNDATA label (the file stem)."""
+    return f"{FLOW_NAME_PREFIX} {mcif_path.stem} {run}"
 
 
 def refit_flow_name(mcif_path: Path) -> str:

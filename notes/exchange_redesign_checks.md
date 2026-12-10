@@ -28,20 +28,20 @@ Refit on round ≤ r and cell ≤ n× subsets to see if the anchor drifts with f
 - Fe2O3 rounds ≤ 2: mean-field 67 K at 1 and 2 shells (fake plateau); only the anchor
   (753 K) flags it.
 
-Resulting design proposal: loop over shells; converged when Tc_MF(k) ≈ Tc_MF(k+1) ≈
+Resulting design proposal: loop over shells; converged when Tc_MF(k-1) ≈ Tc_MF(k) ≈
 anchor with ~2× redundancy and good CV-R²; compute the model's predicted lowest
 candidate if not yet computed (MAPS-style ground-state check).
 
 ## 2026-12-07 Monte Carlo check (10 VAMPIRE jobs) — `submit_shell_mc.py`, `read_shell_mc.py`
 
 Why: the convergence criterion above is mean-field only; check that Monte Carlo Tc is
-also stable between k and k+1 shells.
+also stable between k-1 and k shells.
 Flows `magndata mcshells<k> <entry> relaxed`:
 MnF2 (0.15) k=2,3; NiO (1.800) 2,3; Cr2O3 (0.59) 4,5; Fe2O3 (0.65) 4,5; Mn2As (1.132) 1,4.
 
 Result, Tc in K, mean field → Monte Carlo:
 
-| Material | k | MF k / k+1 | MC k / k+1 | MC change |
+| Material | k-1, k | MF k-1 / k | MC k-1 / k | MC change |
 | --- | --- | --- | --- | --- |
 | MnF2 | 2, 3 | 73 / 72 | 55 / 55 | 0 % |
 | Cr2O3 | 4, 5 | 187 / 189 | 130 / 135 | 4 % |
@@ -108,25 +108,84 @@ mean-field criterion. Mn2As has no converged answer: its stable orderings cannot
 resolve shell 4. It passes today's filter at 1213 K vs 573 K experiment; the alias is a
 candidate cause, not proven.
 
-## Current stopping rule (proposal, 2026-12-07)
+## 2026-12-09 Is Mn2As's J1 halving aliasing? (DB read only) — `j_aliasing.py`
 
-Loop over shells k = 1, 2, ...; select orderings (D-optimal) that resolve k+1 shells
-with ~2 orderings per parameter. Stop as converged only when all hold:
+Why: in a converged, well-conditioned fit a new small J should not move J1 by half.
+Refit on stable orderings, 1–5 shells, J's with standard errors (SE), the largest
+correlation between two J estimates, and the condition number of the J columns.
 
-1. No dropped J at k or k+1, on the orderings actually fitted (after the moment
-   filter). A step with a dropped J never counts as a stability step.
-2. Mean-field Tc(k) ≈ Tc(k+1) ≈ anchor Tc (~5 %), with good CV R² (cheap pre-check).
-3. Monte Carlo Tc(k) ≈ Tc(k+1) (~5 %), as confirmation (one VAMPIRE scan ~1 h per k).
-4. Ground-state check: the model's predicted lowest candidate has been computed.
+- Mn2As: k = 1, 2, 3 give the same model (3 J's: the nearest bond of each sublattice
+  pair already holds them). k = 4 targets 5 J's, fits 4 (J4 dropped): J1 9.36 ± 1.51 →
+  4.04 ± 0.91, new J5 = +2.07 ± 0.24, corr(J1, J5) = −0.67, condition number 11 (≤ 4 for
+  the others).
+- So the halving is truncation, not aliasing: J5 is large and well determined, and the
+  3-J model's J1 absorbed it. The shift (5.3) is far beyond the SEs. The 4-shell model
+  is still incomplete (J4 dropped).
+- MnF2, Cr2O3, Fe2O3, NiO: once the needed shell is in, the J's stay within their SEs as
+  shells are added. Their correlations reach |0.74|, so correlation alone does not flag
+  aliasing. The SEs drop ~10× when the needed shell enters (Cr2O3 J1 0.41 → 0.04).
 
-When a J is dropped: rank-test the candidate pool (spin-sign columns, structure only,
-no DFT). If the pool can separate J_k, run another round (D-optimal picks the new
-direction). If it cannot, or the budget is spent: stop, keep the last fully resolved
-shell count, flag the result "shell unresolvable". Larger or differently shaped
-supercells would fix it, but that is a cost decision, not a loop step.
+Consequences for the stopping rule: a shell step that adds no J (Mn2As k = 1 → 3) gives
+the same Tc by construction, so it must not count as a stability step. In the loop,
+Mn2As's k-1 → k step with the new J's is blocked by the dropped-J guard, so the case
+that motivated the Monte Carlo confirmation is caught without it. No clean k-1 / k pair
+so far shows mean field passing and Monte Carlo failing.
 
-Other outcomes: model-limited (CV R² poor at every cutoff: MnTe, CoO), budget reached
-(resume with continue). Tolerances are untuned choices.
+## 2026-12-09 J-stability rule vs Tc rule (DB read only) — `j_stability.py`
+
+J rule between shell steps k-1 and k: every shared J agrees within 2 combined SEs, every
+new J is within 2 SEs of zero, every SE ≤ 10 % of the largest |J|. Tc rule: mean-field
+Tc(k-1) ≈ Tc(k) ≈ anchor (5 %), CV R² ≥ 0.9. Both: no dropped J. First step k that
+passes, on the stable orderings, all and cumulative rounds ≤ r.
+
+- MnF2, NiO: both stop at k = 3 (72 K, 368 K).
+- Cr2O3, Fe2O3: J rule one step later (k = 6 vs 5) on most subsets, because the new J
+  is 2.1–2.6 σ; Tc differs < 1 %. Early subsets: SE 50–370 % blocks k ≤ 3 for both.
+- MnTe, CoO: neither stops (SE 40–175 %, CV R² ≤ 0.1): model-limited either way.
+- Mn2As: dropped J at every step; neither stops.
+- FeSn: J rule stops at k = 2 (742–781 K, exp 373 K); Tc rule never stops (CV R²
+  0.89, or MF 690/781). The J rule alone passes a poor fit; it needs the CV R² check.
+- Ba(MnAs)2, Co3(SnS)2: too few stable orderings for either.
+- A passed step can be followed by a significant J (NiO k = 4: 17 σ; MnF2 3.2 σ),
+  with Tc unchanged.
+
+## 2026-12-10 Replay of the implemented loop (no DFT) — `dump_statics.py`, `replay_loop.py`
+
+The atomate2 shell loop (rule below) run with the benchmark's computed statics as the
+candidate pool: each "static" returns the benchmark energy and output moments.
+
+| Material | Stops | k | Statics (benchmark) | Tc_MF |
+| --- | --- | --- | --- | --- |
+| MnF2 | converged | 3 | 8 (8) | 72 K |
+| NiO | converged | 3 | 8 (12) | 369 K |
+| Cr2O3 | converged | 5 | 12 (36) | 192 K |
+| Fe2O3 | converged | 6 | 14 (36) | 809 K |
+| Mn2As | candidates exhausted, keeps k = 1 | 1 | 51 (51) | 702 K |
+| FeSn | candidates exhausted at k = 4 | 4 | 23 (23) | 682 K |
+
+- Mn2As: shell steps 1, 4, 5, 6. At k = 4 J4 stays dropped: most new statics are
+  unstable, so the rounds add 1–2 orderings each (27 rounds). The real pool (306) would
+  end at max_statics.
+- FeSn: half its statics unstable; CV R² never passes 0.95 for long. Ends on the pool
+  in the replay, on max_statics in a real run.
+- Parent meshes: MnF2 6×6×8 (density mesh 5×5×7), NiO 12×12×12 (9×9×9), Cr2O3 and
+  Fe2O3 6×6×6 (5×5×5); 1 of 51 Mn2As and 5 of 23 FeSn orderings do not fit theirs.
+
+## Current stopping rule (implemented 2026-12-10)
+
+Loop over shell steps (shell counts that add a J the candidate pool resolves). Round k
+computes orderings for step k (D-optimal per cost, starting with the model's predicted
+lowest uncomputed ordering) and fits k-1 and k on the stable orderings. Decision:
+
+1. A J dropped at k, or fewer than 2 stable orderings per parameter: more orderings.
+2. CV R² at k < 0.95, or a J moved from k-1 to k by more than 2 combined standard
+   errors (a new J counts as 0 at k-1): next shell.
+3. The predicted lowest ordering not computed yet: more orderings.
+4. Else converged, keeping the fit at k.
+
+Ends otherwise as model limited (CV R² poor at the last step), shells exhausted,
+candidates exhausted or budget reached (max_statics 60); these keep the fit at k, or
+at k-1 if k dropped a J. Thresholds 0.95 and 2σ are untuned.
 
 Background: Li, von Malottki, Rignanese, arXiv:2608.25628 (2026): shell sums can be
 exactly linearly dependent for a supercell geometry; found from structure alone by a

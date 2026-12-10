@@ -145,12 +145,15 @@ def find_flow(controller: JobController, mcif_path: Path) -> FlowInfo:
 
 
 def load_exchange_document(controller: JobController, flow: FlowInfo) -> ExchangeDocument | None:
-    """Return the ExchangeDocument of `flow`, or None if its job did not complete."""
+    """Return the ExchangeDocument of `flow`, or None if its job did not complete.
+
+    Unvalidated, so documents of earlier schema versions load too.
+    """
     index = flow.job_names.index(EXCHANGE_DOCUMENT_JOB)
     if flow.job_states[index] != JobState.COMPLETED:
         return None
     output = controller.get_job_output(db_id=flow.db_ids[index], load=True)
-    return ExchangeDocument.model_validate(MontyDecoder().process_decoded(output))
+    return ExchangeDocument.model_construct(**MontyDecoder().process_decoded(output))
 
 
 def load_refit_scan(controller: JobController, mcif_path: Path, refit: Refit) -> VampireOutput | None:

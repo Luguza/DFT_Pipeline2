@@ -14,9 +14,9 @@ from pymatgen.analysis.magnetism.heisenberg import HeisenbergModel
 from pymatgen.core import Structure
 from pymatgen.io.vampire import MonteCarloSettings
 
-from atomate2.common.flows.exchange import ExchangeMaker
 from atomate2.vampire.jobs import VampireMaker
 from atomate2.vasp.flows.core import DoubleRelaxMaker
+from atomate2.vasp.flows.exchange import ExchangeMaker
 from atomate2.vasp.jobs.core import RelaxMaker, StaticMaker
 from atomate2.vasp.sets.core import RelaxSetGenerator, StaticSetGenerator
 
@@ -32,7 +32,6 @@ WORKER_BY_JOB_NAME = {
 
 # More and slower SCF steps, so the statics of frustrated orderings converge.
 SCF_SETTINGS = {"NELM": 300, "ALGO": "Normal"}
-HEISENBERG_SETTINGS = {"cutoff": 5.0}  # Angstrom
 # Above the highest Tc in scope (Fe2O3, 955 K), so its specific-heat peak is inside the scan.
 MAX_TEMPERATURE = 1500  # K
 
@@ -45,8 +44,8 @@ def relax_maker() -> DoubleRelaxMaker:
     )
 
 
-def exchange_maker(name: str) -> ExchangeMaker:
-    """Return the maker of the exchange flow named `name`."""
+def exchange_maker(name: str, relax: bool) -> ExchangeMaker:
+    """Return the maker of the exchange flow named `name`, relaxing first if `relax`."""
     return ExchangeMaker(
         name=name,
         # Tight EDIFF: the J's come from energy differences of a few meV per ion.
@@ -55,8 +54,7 @@ def exchange_maker(name: str) -> ExchangeMaker:
                 user_incar_settings={**SCF_SETTINGS, "EDIFF": 1e-7}
             )
         ),
-        relax_maker=relax_maker(),
-        heisenberg_settings=HEISENBERG_SETTINGS,
+        relax_maker=relax_maker() if relax else None,
         vampire_maker=vampire_maker(),
     )
 
@@ -72,12 +70,12 @@ def assign_workers(flow: Flow) -> None:
         set_run_config(flow, name_filter=job_name, worker=worker)
 
 
-def submit_structure(structure: Structure, name: str) -> None:
-    """Submit the exchange flow named `name` of `structure`."""
+def submit_structure(structure: Structure, name: str, relax: bool = True) -> None:
+    """Submit the exchange flow named `name` of `structure`, relaxing first if `relax`."""
     # The flow sets its own moments: ferromagnetic for the relaxation, enumerated for the loop.
     if "magmom" in structure.site_properties:
         structure.remove_site_property("magmom")
-    flow = exchange_maker(name=name).make(structure)
+    flow = exchange_maker(name, relax).make(structure)
     assign_workers(flow)
     submit_flow(flow, worker=PYTHON_WORKER, project=PROJECT)
 

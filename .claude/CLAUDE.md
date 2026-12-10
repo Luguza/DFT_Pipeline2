@@ -98,7 +98,8 @@ atomate2 (materialsproject/atomate2):
 
 pymatgen-core (materialsproject/pymatgen-core):
 
-- ISMEAR -5 replaced by 0 for generating-vector KPOINTS (`sets.py`, `np.prod(kpoints.kpts) < 4`).
-  Fix and regression test on fork branch `luguza/tetrahedron-generating-vectors`
-  (pushed, no PR). Bug-report issue drafted for the user, not yet posted; the PR waits
-  for the maintainers' answer.
+- #343 (open): ISMEAR -5 replaced by 0 for generating-vector KPOINTS (`sets.py`,
+  `np.prod(kpoints.kpts) < 4`). shyuep answered with draft PR #344 (same fix as the
+  fork branch `luguza/tetrahedron-generating-vectors`), not merged as of 2026-12-08.
+  Cherry-picked into the pinned branch `luguza/atomate2-exchange-workflow` (2026-12-08);
+  drop it on the next rebase once #344 is merged.
