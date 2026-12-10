@@ -153,7 +153,9 @@ def load_exchange_document(controller: JobController, flow: FlowInfo) -> Exchang
     if flow.job_states[index] != JobState.COMPLETED:
         return None
     output = controller.get_job_output(db_id=flow.db_ids[index], load=True)
-    return ExchangeDocument.model_construct(**MontyDecoder().process_decoded(output))
+    # Without its class tag, the decoder decodes the fields but does not validate the document.
+    fields = {key: value for key, value in output.items() if not key.startswith("@")}
+    return ExchangeDocument.model_construct(**MontyDecoder().process_decoded(fields))
 
 
 def load_refit_scan(controller: JobController, mcif_path: Path, refit: Refit) -> VampireOutput | None:
