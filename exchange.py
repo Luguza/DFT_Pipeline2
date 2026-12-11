@@ -22,12 +22,15 @@ from atomate2.vasp.sets.core import RelaxSetGenerator, StaticSetGenerator
 
 PROJECT = "dft_pipeline2"
 # Workers of the project config. A job whose name contains a key below runs on that
-# worker; every other job is a short Python step and runs on PYTHON_WORKER.
-PYTHON_WORKER = "python_justus2"
+# worker; every other job is a Python step of seconds and runs on the login node, so
+# the shell loop's fit after each round does not wait in the Slurm queue.
+PYTHON_WORKER = "login_justus2"
 WORKER_BY_JOB_NAME = {
     "relax": "vasp_justus2",
     "static": "vasp_justus2",
     "run vampire": "vampire_justus2",
+    # Enumerates the orderings: minutes of one core, too much for the login node.
+    "prepare": "python_justus2",
 }
 
 # More and slower SCF steps, so the statics of frustrated orderings converge.
