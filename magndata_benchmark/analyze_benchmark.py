@@ -136,7 +136,11 @@ def load_exchange_document(controller: JobController, flow: FlowInfo) -> Exchang
     output = controller.get_job_output(db_id=flow.db_ids[index], load=True)
     # Without its class tag, the decoder decodes the fields but does not validate the document.
     fields = {key: value for key, value in output.items() if not key.startswith("@")}
-    return ExchangeDocument.model_construct(**MontyDecoder().process_decoded(fields))
+    document = ExchangeDocument.model_construct(**MontyDecoder().process_decoded(fields))
+    # The scan is stored without its class tag, so the decoder leaves it a dict.
+    if isinstance(document.vampire_output, dict):
+        document.vampire_output = VampireOutput.from_dict(document.vampire_output)
+    return document
 
 
 # --- Diagnostics ---------------------------------------------------------------------
