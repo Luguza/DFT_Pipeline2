@@ -1,0 +1,74 @@
+# MAGNDATA benchmark
+
+This benchmark checks the exchange workflow against experiment. For each material in
+[mcif/](mcif/), it computes a Tc and compares it with the measured one. The workflow
+is atomate2's `ExchangeMaker`, built in [exchange.py](../exchange.py). It runs the
+statics, fits the Heisenberg J's with the shell loop, and gets the Tc from a VAMPIRE
+Monte Carlo scan.
+
+## Materials
+
+Each `.mcif` file in [mcif/](mcif/) is one MAGNDATA entry. Its stem is the MAGNDATA
+label, e.g. `0.15`. The file gives the measured magnetic structure and the
+experimental transition temperature. To add a material, drop its `.mcif` file into
+the folder. The submit script reads the folder. The analysis reads the flows that
+were submitted, so a material left out of a run is not in its analysis.
+
+## Run it
+
+Run both scripts from the repo root on justus2, where the jobflow-remote database is.
+
+1. Submit one shell-loop flow per material, named `magndata <label> shell loop`.
+   Leave out the labels to submit every material:
+
+   ```bash
+   python -m magndata_benchmark.submit_benchmark [<label> ...]
+   ```
+
+   Each flow starts from the relaxed parent cell of the earlier `relaxed` run, so it
+   does not repeat the relaxation.
+
+2. When the flows have finished, analyse them:
+
+   ```bash
+   python -m magndata_benchmark.analyze_benchmark <output dir>
+   ```
+
+   The analysis only reads from the database. You can change a rule or a threshold
+   and rerun it without new DFT.
+
+## What the analysis does
+
+For each material, it reads the flow's `ExchangeDocument`: the final Heisenberg model,
+the loop's rounds and the VAMPIRE scan. It also reads the job states and the run times.
+Then it does three things.
+
+**Filter.** A material gives no label if it fails any of these rules:
+
+- the relaxed parent has a different space group from the MAGNDATA structure;
+- the mean moment is below 1 muB, so the magnetism is itinerant;
+- it has fewer than 2 stable statics per fitted parameter;
+- its cross-validated R² is below 0.9;
+- it has no scan, the model's Monte Carlo ground state is not the DFT's lowest
+  ordering, or the scan shows no transition.
+
+**Calibrate.** The Monte Carlo Tc of classical spins is fitted to experiment with one
+scale factor k, on a log scale. There are two candidates: the plain Monte Carlo Tc,
+and the same Tc times (S+1)/S. The script keeps the candidate with the smaller median
+error. Each label is calibrated with the k fitted on all the *other* materials
+(leave-one-out), so no label sees its own experimental Tc.
+
+**Score.** Errors are measured as factors, |ln(Tc / Tc_exp)|. A label counts as close
+when it is within a factor 1.5 of experiment.
+
+## Output
+
+`analyze_benchmark` writes two files to the output folder:
+
+- `benchmark_table.csv`: one row per material, with its diagnostics, the rules it
+  fails, its label and its error;
+- `calibration_comparison.csv`: k, the median error factor and the share of close
+  labels, for each calibration candidate.
+
+To draw the parity plot of labels against experiment, run
+`python -m slides_export.plot_parity <output dir>`.
