@@ -13,7 +13,7 @@ from jobflow_remote import JobController
 
 from exchange import PROJECT, submit_structure
 from magndata_benchmark.analyze_benchmark import find_flow, load_exchange_document
-from magndata_benchmark.magndata_mcif import SHELL_LOOP_RUN, flow_name, mcif_paths
+from magndata_benchmark.magndata_mcif import BENCHMARK_RUN, SHELL_LOOP_RUN, flow_name, mcif_paths
 
 
 def main() -> None:
@@ -26,7 +26,7 @@ def main() -> None:
     for path in mcif_paths():
         if labels and path.stem not in labels:
             continue
-        document = load_exchange_document(controller, find_flow(controller, path))
+        document = load_exchange_document(controller, find_flow(controller, path, BENCHMARK_RUN))
         if document is None:
             print(f"{path.stem}: no relaxed parent, skipped", flush=True)
             continue

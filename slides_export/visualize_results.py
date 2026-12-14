@@ -1,13 +1,10 @@
 """Visualize the results of an exchange workflow.
 
-Usage: python visualize_results.py [-id <db_id>]
+Usage, from the repo root: python -m slides_export.visualize_results [-id <db_id>]
 
 ``db_id`` is the jobflow-remote db_id of any job in the exchange flow (as shown
 by ``jf job list``); if omitted, the most recently completed exchange flow is
 used. Plots are written to ``results/<db_id>_<formula_pretty>/``.
-
-Each ``plot_*`` function produces one figure and is independent of the others,
-so they can later be toggled individually via CLI flags.
 """
 
 from __future__ import annotations
@@ -32,7 +29,7 @@ from monty.json import MontyDecoder
 from pymatgen.analysis.magnetism.analyzer import CollinearMagneticStructureAnalyzer
 from pymatgen.io.vampire import VampireOutput
 
-from plotting import (
+from slides_export.plotting import (
     GRIDLINE,
     INK_MUTED,
     SERIES_COLORS,
@@ -43,7 +40,7 @@ from plotting import (
 )
 
 PROJECT = "dft_pipeline2"
-RESULTS_DIR = Path(__file__).resolve().parent / "results"
+RESULTS_DIR = Path(__file__).resolve().parent.parent / "results"
 
 # Magnetic ordering type -> colour. Fixed assignment, never cycled, so a given
 # type keeps its colour across materials and across runs with different type mixes.

@@ -2,7 +2,7 @@
 
 The slide deck of the benchmark draws these scenes in three.js.
 
-Usage, from the repo root: python -m magndata_benchmark.export_scenes <output dir>
+Usage, from the repo root: python -m slides_export.export_scenes <output dir>
 """
 
 from __future__ import annotations

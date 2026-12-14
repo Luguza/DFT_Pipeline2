@@ -1,10 +1,10 @@
-"""Plot the VAMPIRE temperature scan of the refitted model of every .mcif in mcif/.
+"""Plot the VAMPIRE temperature scan of the shell-loop flow of every .mcif in mcif/.
 
 One figure per material: magnetisation, specific heat, susceptibility and inverse
 susceptibility with its Curie-Weiss fit, stacked over a shared temperature axis,
 with the Monte Carlo and experimental Tc marked.
 
-Usage, from the repo root: python -m magndata_benchmark.plot_scans <output dir> --shells <n>
+Usage, from the repo root: python -m slides_export.plot_scans <output dir>
 """
 
 from __future__ import annotations
@@ -21,12 +21,10 @@ from jobflow_remote import JobController
 from pymatgen.analysis.magnetism.heisenberg import HeisenbergModel
 from pymatgen.io.vampire import VampireOutput
 
-from atomate2.common.schemas.exchange import critical_temperature_or_none
 from exchange import PROJECT
-from magndata_benchmark.analyze_benchmark import find_flow, load_exchange_document, load_refit_scan
-from magndata_benchmark.magndata_mcif import mcif_paths, transition_temperature
-from magndata_benchmark.refit import refit_model
-from plotting import (
+from magndata_benchmark.analyze_benchmark import find_flow, load_exchange_document
+from magndata_benchmark.magndata_mcif import SHELL_LOOP_RUN, mcif_paths, transition_temperature
+from slides_export.plotting import (
     draw_inverse_susceptibility,
     draw_magnetisation,
     draw_specific_heat,
@@ -80,28 +78,23 @@ def plot_scan(
 
 
 def main() -> None:
-    """Plot the scan of every refitted model that has one."""
+    """Plot the scan of every flow that has one."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output_directory", type=Path, help="Folder for the figures.")
-    parser.add_argument("--shells", type=int, required=True, help="Shells of the refitted models.")
-    arguments = parser.parse_args()
-    output_directory: Path = arguments.output_directory
-    shells: int = arguments.shells
+    output_directory: Path = parser.parse_args().output_directory
     output_directory.mkdir(parents=True, exist_ok=True)
 
     controller = JobController.from_project_name(PROJECT)
     for mcif_path in mcif_paths():
-        document = load_exchange_document(controller, find_flow(controller, mcif_path))
-        refit = None if document is None else refit_model(document.heisenberg_model, document.parent_structure, shells)
-        scan = None if refit is None else load_refit_scan(controller, mcif_path, refit)
-        if document is None or refit is None or scan is None:
-            print(f"{mcif_path.stem}: no VAMPIRE scan of the refit, skipped", flush=True)
+        document = load_exchange_document(controller, find_flow(controller, mcif_path, SHELL_LOOP_RUN))
+        if document is None or document.vampire_output is None:
+            print(f"{mcif_path.stem}: no VAMPIRE scan, skipped", flush=True)
             continue
         path = output_directory / f"scan_{mcif_path.stem}_{document.formula_pretty}.png"
         plot_scan(
-            scan,
-            material_labels(refit.model),
-            critical_temperature_or_none(scan),
+            document.vampire_output,
+            material_labels(document.heisenberg_model),
+            document.critical_temperature,
             transition_temperature(mcif_path),
             f"{document.formula_pretty} (MAGNDATA {mcif_path.stem})",
             path,

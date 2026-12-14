@@ -10,9 +10,10 @@ it against MAGNDATA and analyses the results.
 - [exchange.py](../exchange.py): builds and submits one exchange flow per material
   (relax, ordering statics, Heisenberg fit, VAMPIRE scan). Settings live at its top.
 - [magndata_benchmark/](../magndata_benchmark/): benchmark on MAGNDATA materials.
-  `submit_benchmark.py` and `submit_refits.py` submit; `refit.py` refits on stable
-  orderings with a chosen shell count; `analyze_benchmark.py` filters, calibrates and
-  scores the labels.
+  `submit_benchmark.py` submits the shell-loop flows; `analyze_benchmark.py` reads
+  their documents, then filters, calibrates and scores the labels.
+- [slides_export/](../slides_export/): figures and scenes for slides (scans, parity
+  plot, per-flow plots, Crystal Toolkit scenes). Nothing in the benchmark imports it.
 - [notes/](../notes/): design notes. These are the source of truth for the design;
   read them, don't restate them here.
 - `results/` (gitignored): analysis output downloaded from the cluster.
