@@ -1,4 +1,4 @@
-"""Diagnose, filter and calibrate the Tc of the shell-loop flow of every .mcif in mcif/.
+"""Diagnose, filter and calibrate the Tc of every MAGNDATA material submitted in the shell-loop run.
 
 Reads each flow's ExchangeDocument, with its VAMPIRE scan, and job states from the
 database, so changing a rule or a threshold needs no new DFT. Writes one row per
@@ -28,10 +28,12 @@ from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 from atomate2.common.schemas.exchange import ExchangeDocument, StopReason
 from exchange import PROJECT
 from magndata_benchmark.magndata_mcif import (
+    FLOW_NAME_PREFIX,
     NUCLEAR_SYMPREC,
     SHELL_LOOP_RUN,
     flow_name,
-    mcif_paths,
+    label_of_flow,
+    mcif_path_of_label,
     nuclear_structure,
     read_magnetic_structure,
     transition_temperature,
@@ -125,6 +127,15 @@ def find_flow(controller: JobController, mcif_path: Path, run: str) -> FlowInfo:
     return flows[0]
 
 
+def run_flows(controller: JobController, run: str) -> list[FlowInfo]:
+    """Return the newest exchange flow of each material submitted in `run`, with its jobs' info, by label."""
+    oldest_first = controller.get_flows_info(
+        name=f"{FLOW_NAME_PREFIX} * {run} (*", with_jobs_info=RUN_TIME_FIELDS, sort=[("updated_on", 1)]
+    )
+    newest_by_label = {label_of_flow(flow.name): flow for flow in oldest_first}
+    return [newest_by_label[label] for label in sorted(newest_by_label)]
+
+
 def load_exchange_document(controller: JobController, flow: FlowInfo) -> ExchangeDocument | None:
     """Return the ExchangeDocument of `flow`, or None if its job did not complete.
 
@@ -146,9 +157,9 @@ def load_exchange_document(controller: JobController, flow: FlowInfo) -> Exchang
 # --- Diagnostics ---------------------------------------------------------------------
 
 
-def diagnose(controller: JobController, mcif_path: Path) -> MaterialDiagnostics:
-    """Return the diagnostics of the shell-loop flow of `mcif_path`."""
-    flow = find_flow(controller, mcif_path, SHELL_LOOP_RUN)
+def diagnose(controller: JobController, flow: FlowInfo) -> MaterialDiagnostics:
+    """Return the diagnostics of the exchange flow `flow` of one MAGNDATA material."""
+    mcif_path = mcif_path_of_label(label_of_flow(flow.name))
     magndata = read_magnetic_structure(mcif_path)
     nuclear = nuclear_structure(magndata)
     document = load_exchange_document(controller, flow)
@@ -341,7 +352,7 @@ def main() -> None:
     output_directory.mkdir(parents=True, exist_ok=True)
 
     controller = JobController.from_project_name(PROJECT)
-    rows = [diagnose(controller, path) for path in mcif_paths()]
+    rows = [diagnose(controller, flow) for flow in run_flows(controller, SHELL_LOOP_RUN)]
     kept = [row for row in rows if not failed_rules(row)]
 
     comparison = compare_calibrations(kept)

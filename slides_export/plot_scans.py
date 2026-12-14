@@ -1,4 +1,4 @@
-"""Plot the VAMPIRE temperature scan of the shell-loop flow of every .mcif in mcif/.
+"""Plot the VAMPIRE temperature scan of every MAGNDATA material submitted in the shell-loop run.
 
 One figure per material: magnetisation, specific heat, susceptibility and inverse
 susceptibility with its Curie-Weiss fit, stacked over a shared temperature axis,
@@ -22,8 +22,13 @@ from pymatgen.analysis.magnetism.heisenberg import HeisenbergModel
 from pymatgen.io.vampire import VampireOutput
 
 from exchange import PROJECT
-from magndata_benchmark.analyze_benchmark import find_flow, load_exchange_document
-from magndata_benchmark.magndata_mcif import SHELL_LOOP_RUN, mcif_paths, transition_temperature
+from magndata_benchmark.analyze_benchmark import load_exchange_document, run_flows
+from magndata_benchmark.magndata_mcif import (
+    SHELL_LOOP_RUN,
+    label_of_flow,
+    mcif_path_of_label,
+    transition_temperature,
+)
 from slides_export.plotting import (
     draw_inverse_susceptibility,
     draw_magnetisation,
@@ -85,8 +90,9 @@ def main() -> None:
     output_directory.mkdir(parents=True, exist_ok=True)
 
     controller = JobController.from_project_name(PROJECT)
-    for mcif_path in mcif_paths():
-        document = load_exchange_document(controller, find_flow(controller, mcif_path, SHELL_LOOP_RUN))
+    for flow in run_flows(controller, SHELL_LOOP_RUN):
+        mcif_path = mcif_path_of_label(label_of_flow(flow.name))
+        document = load_exchange_document(controller, flow)
         if document is None or document.vampire_output is None:
             print(f"{mcif_path.stem}: no VAMPIRE scan, skipped", flush=True)
             continue

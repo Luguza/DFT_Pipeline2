@@ -9,7 +9,7 @@ from pymatgen.core import Structure
 from pymatgen.io.cif import CifParser
 from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 
-# Every .mcif in this folder is submitted and analysed.
+# Every .mcif in this folder can be submitted; the analysis reads those of submitted flows.
 MCIF_DIRECTORY = Path(__file__).resolve().parent / "mcif"
 # Loose enough to undo the small distortion the ordered phase leaves, as the HTFM table does.
 NUCLEAR_SYMPREC = 0.1  # Angstrom
@@ -27,6 +27,11 @@ TRANSITION_TEMPERATURE_PATTERN = re.compile(r"_transition_temperature\s+['\"]?([
 def mcif_paths() -> list[Path]:
     """Return every .mcif file in MCIF_DIRECTORY, sorted by name."""
     return sorted(MCIF_DIRECTORY.glob("*.mcif"))
+
+
+def mcif_path_of_label(label: str) -> Path:
+    """Return the .mcif file of the MAGNDATA entry `label`, e.g. 0.15."""
+    return MCIF_DIRECTORY / f"{label}.mcif"
 
 
 def read_magnetic_structure(mcif_path: Path) -> Structure:
@@ -52,3 +57,8 @@ def transition_temperature(mcif_path: Path) -> float:
 def flow_name(mcif_path: Path, run: str = BENCHMARK_RUN) -> str:
     """Return the name of the exchange flow of `mcif_path` in `run`, from its MAGNDATA label (the file stem)."""
     return f"{FLOW_NAME_PREFIX} {mcif_path.stem} {run}"
+
+
+def label_of_flow(name: str) -> str:
+    """Return the MAGNDATA label in the flow name `name`, the word after FLOW_NAME_PREFIX."""
+    return name.removeprefix(f"{FLOW_NAME_PREFIX} ").split(" ", 1)[0]
