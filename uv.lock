@@ -2457,8 +2457,8 @@ dependencies = [
 
 [[package]]
 name = "pymatgen-core"
-version = "2026.10.31.post1.dev30+g63fb874b7"
-source = { git = "ssh://git@github.com/Luguza/pymatgen-core.git?branch=luguza%2Fatomate2-exchange-workflow#63fb874b7f8dde7c65899679cbdba8eb3dead983" }
+version = "2026.10.31.post1.dev31+g76b52d2f1"
+source = { git = "ssh://git@github.com/Luguza/pymatgen-core.git?branch=luguza%2Fatomate2-exchange-workflow#76b52d2f1569e48223f034937f7630093e833620" }
 dependencies = [
     { name = "bibtexparser" },
     { name = "joblib" },
