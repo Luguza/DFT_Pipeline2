@@ -35,8 +35,9 @@ WORKER_BY_JOB_NAME = {
 
 # More and slower SCF steps, so the statics of frustrated orderings converge.
 SCF_SETTINGS = {"NELM": 300, "ALGO": "Normal"}
-# Above the highest Tc in scope (Fe2O3, 955 K), so its specific-heat peak is inside the scan.
-MAX_TEMPERATURE = 1500  # K
+# A third of VAMPIRE's default steps: on MnF2, NiO, Cr2O3 and Fe2O3 the Tc moved at most 3 %.
+# The scan ends at 1.25 times the model's mean-field Tc (VampireMaker's default).
+VAMPIRE_STEPS = MonteCarloSettings(equilibration_steps=5000, averaging_steps=10000)
 
 
 def relax_maker() -> DoubleRelaxMaker:
@@ -64,7 +65,7 @@ def exchange_maker(name: str, relax: bool) -> ExchangeMaker:
 
 def vampire_maker() -> VampireMaker:
     """Return the maker of the VAMPIRE temperature scan of a fitted model."""
-    return VampireMaker(settings=MonteCarloSettings(max_temperature=MAX_TEMPERATURE))
+    return VampireMaker(settings=VAMPIRE_STEPS)
 
 
 def assign_workers(flow: Flow) -> None:

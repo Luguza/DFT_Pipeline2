@@ -53,7 +53,6 @@ ROUND_LABEL = "(round "
 # Job fields to load beyond jobflow-remote's default, so JobInfo.run_time is set.
 RUN_TIME_FIELDS = ["start_time", "end_time"]
 
-BOLTZMANN_MEV_PER_K = 0.08617333262
 SECONDS_PER_HOUR = 3600.0
 # Induced moments on non-magnetic species (e.g. Sn in FeSn) below this are ignored when
 # the DFT's lowest ordering is compared with MAGNDATA's.
@@ -243,7 +242,7 @@ def diagnose_exchange(document: ExchangeDocument) -> ExchangeDiagnostics:
         model_ground_state_matches_dft=scan is not None and model_ground_state_matches_dft(scan),
         mean_moment=mean_moment(model),
         monte_carlo_tc=document.critical_temperature,
-        mean_field_tc=mean_field_tc(model),
+        mean_field_tc=model.mean_field_critical_temperature,
     )
 
 
@@ -276,17 +275,6 @@ def mean_moment(model: HeisenbergModel) -> float:
     """Return the mean |m| of the magnetic sites of the DFT's lowest ordering, in muB."""
     lowest = int(np.argmin(model.energies_per_magnetic_ion))
     return float(np.mean(np.abs(model.magnetic_structures[lowest].site_properties["magmom"])))
-
-
-def mean_field_tc(model: HeisenbergModel) -> float:
-    """Return the mean-field Tc of classical unit spins on the model's exchange graph, in K."""
-    num_sites = len(model.igraph.structure)
-    exchange = np.zeros((num_sites, num_sites))
-    for site in range(num_sites):
-        for neighbor in model.igraph.get_connected_sites(site):
-            exchange[site, neighbor.index] += neighbor.weight
-    largest_eigenvalue = float(np.max(np.linalg.eigvalsh((exchange + exchange.T) / 2)))
-    return largest_eigenvalue / (3 * BOLTZMANN_MEV_PER_K)
 
 
 def core_hours(controller: JobController, flow: FlowInfo) -> float:
