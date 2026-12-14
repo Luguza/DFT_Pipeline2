@@ -25,6 +25,8 @@ from pymatgen.core import Structure
 from pymatgen.io.vampire import VampireOutput
 from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 
+from emmet.core.tasks import OutputDoc
+
 from atomate2.common.schemas.exchange import ExchangeDocument, StopReason
 from exchange import PROJECT
 from magndata_benchmark.magndata_mcif import (
@@ -41,6 +43,10 @@ from magndata_benchmark.magndata_mcif import (
 
 # Jobs read from each flow.
 EXCHANGE_DOCUMENT_JOB = "build exchange doc"
+# The double relaxation: the first job's input carries the ferromagnetic start moments,
+# the second job's output is the geometry the exchange loop uses.
+RELAXATION_START_JOB = "relax 1"
+RELAXATION_END_JOB = "relax 2"
 # A static of the exchange loop is named e.g. "static 2/6 (round 1)".
 STATIC_JOB_PREFIX = "static"
 ROUND_LABEL = "(round "
@@ -96,6 +102,14 @@ class ExchangeDiagnostics:
 
 
 @dataclass(frozen=True)
+class RelaxationDiagnostics:
+    """What the ferromagnetic relaxation shows of a material: insulating or metallic, localized moments or not."""
+
+    ferromagnetic_band_gap: float  # eV
+    ferromagnetic_mean_moment: float  # muB, mean |m| over the sites the relaxation started magnetic
+
+
+@dataclass(frozen=True)
 class MaterialDiagnostics:
     """Everything the filter, the calibration and the report read of one material."""
 
@@ -106,13 +120,15 @@ class MaterialDiagnostics:
     found_magndata_ordering: bool | None  # None without an exchange document
     failed_statics: int
     core_hours: float
+    relaxation: RelaxationDiagnostics | None  # None without a completed relaxation
     exchange: ExchangeDiagnostics | None  # None without a document or a fit on the stable orderings
 
     def as_flat_dict(self) -> dict[str, object]:
-        """Return the fields of this record and of its exchange diagnostics in one dict."""
+        """Return the fields of this record and of its relaxation and exchange diagnostics in one dict."""
         fields = asdict(self)
+        relaxation: dict[str, object] | None = fields.pop("relaxation")
         exchange: dict[str, object] | None = fields.pop("exchange")
-        return {**fields, **(exchange or {})}
+        return {**fields, **(relaxation or {}), **(exchange or {})}
 
 
 # --- Loading -------------------------------------------------------------------------
@@ -177,8 +193,36 @@ def diagnose(controller: JobController, flow: FlowInfo) -> MaterialDiagnostics:
         ),
         failed_statics=count_failed_round_statics(flow),
         core_hours=core_hours(controller, flow),
+        relaxation=diagnose_relaxation(controller, flow),
         exchange=None if document is None else diagnose_exchange(document),
     )
+
+
+def diagnose_relaxation(controller: JobController, flow: FlowInfo) -> RelaxationDiagnostics | None:
+    """Return the band gap and moments of the ferromagnetic relaxation of `flow`, or None if it has none that completed."""
+    if RELAXATION_END_JOB not in flow.job_names:
+        return None
+    end_index = flow.job_names.index(RELAXATION_END_JOB)
+    if flow.job_states[end_index] != JobState.COMPLETED:
+        return None
+    relaxed = OutputDoc.model_validate(controller.get_job_output(db_id=flow.db_ids[end_index], load=True)["output"])
+    if relaxed.structure is None or relaxed.bandgap is None:
+        raise ValueError(f"The relaxation of {flow.name} has no output structure or band gap.")
+    started_magnetic = np.abs(relaxation_start(controller, flow).site_properties["magmom"]) > 0
+    relaxed_moments = np.abs(relaxed.structure.site_properties["magmom"])
+    return RelaxationDiagnostics(
+        ferromagnetic_band_gap=relaxed.bandgap,
+        ferromagnetic_mean_moment=float(np.mean(relaxed_moments[started_magnetic])),
+    )
+
+
+def relaxation_start(controller: JobController, flow: FlowInfo) -> Structure:
+    """Return the input of the first relaxation of `flow`: its structure with the ferromagnetic start moments."""
+    job_doc = controller.get_job_doc(db_id=flow.db_ids[flow.job_names.index(RELAXATION_START_JOB)])
+    if job_doc is None:
+        raise ValueError(f"The first relaxation of {flow.name} has no job document.")
+    started: Structure = MontyDecoder().process_decoded(job_doc.job.function_args[0])
+    return started
 
 
 def diagnose_exchange(document: ExchangeDocument) -> ExchangeDiagnostics:
