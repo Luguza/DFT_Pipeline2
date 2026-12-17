@@ -1,6 +1,6 @@
 # Project status: Tc labels from DFT exchange
 
-As of 2026-12-14. Update this note when an avenue closes or a new one opens.
+As of 2026-12-17. Update this note when an avenue closes or a new one opens.
 
 ## Big picture
 
@@ -34,6 +34,13 @@ The shell loop (2026-12-11) replaced the fixed cutoff. On MnF2, NiO, Cr2O3 and F
 it converges with the same Tc as the fixed-cutoff refit, in 10–16 statics instead of
 12–36 and 32–53 core-hours each. See
 [exchange_redesign_checks.md](exchange_redesign_checks.md).
+
+The 40-material run was submitted on 2026-12-17 (commit `b090a53`; atomate2 `16deb2b9`,
+pymatgen `a197296f`, pymatgen-core `76b52d2f`). It covers 25 anion compounds and
+15 intermetallics, drawn by `select_benchmark.py`. Each material gets the full flow
+`magndata <label> shell loop`: double relaxation, shell loop, VAMPIRE scan. The
+intermetallics are in, although the loop has not converged on a metal yet: the run
+measures what they cost. Expected cost: ~5,000 core-hours at the last benchmark's mean.
 
 ## Lessons from closed avenues
 
@@ -83,7 +90,7 @@ checked on the benchmark.
    count. Check against the shell-loop run's Tc and statics.
 2. Explain the wrong ground states.
 3. Check the MAGNDATA-free filter on the benchmark.
-4. Run 30–50 MAGNDATA materials with known Tc. Report the labelled share (insulators
+4. Run 30–50 MAGNDATA materials with known Tc (running since 2026-12-17, 40 materials). Report the labelled share (insulators
    and intermetallics apart), the median error factor, the share within 1.5 and the
    core-hours per material. Share and cost decide whether a large dataset fits the
    compute budget.
