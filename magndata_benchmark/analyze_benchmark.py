@@ -29,6 +29,7 @@ from emmet.core.tasks import OutputDoc
 
 from atomate2.common.schemas.exchange import ExchangeDocument, StopReason
 from exchange import PROJECT
+from job_names import job_index
 from magndata_benchmark.magndata_mcif import (
     FLOW_NAME_PREFIX,
     NUCLEAR_SYMPREC,
@@ -156,7 +157,7 @@ def load_exchange_document(controller: JobController, flow: FlowInfo) -> Exchang
 
     Unvalidated, so documents of earlier schema versions load too.
     """
-    index = flow.job_names.index(EXCHANGE_DOCUMENT_JOB)
+    index = job_index(flow.job_names, EXCHANGE_DOCUMENT_JOB)
     if flow.job_states[index] != JobState.COMPLETED:
         return None
     output = controller.get_job_output(db_id=flow.db_ids[index], load=True)
@@ -199,9 +200,10 @@ def diagnose(controller: JobController, flow: FlowInfo) -> MaterialDiagnostics:
 
 def diagnose_relaxation(controller: JobController, flow: FlowInfo) -> RelaxationDiagnostics | None:
     """Return the band gap and moments of the ferromagnetic relaxation of `flow`, or None if it has none that completed."""
-    if RELAXATION_END_JOB not in flow.job_names:
+    try:
+        end_index = job_index(flow.job_names, RELAXATION_END_JOB)
+    except ValueError:
         return None
-    end_index = flow.job_names.index(RELAXATION_END_JOB)
     if flow.job_states[end_index] != JobState.COMPLETED:
         return None
     relaxed = OutputDoc.model_validate(controller.get_job_output(db_id=flow.db_ids[end_index], load=True)["output"])
@@ -217,7 +219,7 @@ def diagnose_relaxation(controller: JobController, flow: FlowInfo) -> Relaxation
 
 def relaxation_start(controller: JobController, flow: FlowInfo) -> Structure:
     """Return the input of the first relaxation of `flow`: its structure with the ferromagnetic start moments."""
-    job_doc = controller.get_job_doc(db_id=flow.db_ids[flow.job_names.index(RELAXATION_START_JOB)])
+    job_doc = controller.get_job_doc(db_id=flow.db_ids[job_index(flow.job_names, RELAXATION_START_JOB)])
     if job_doc is None:
         raise ValueError(f"The first relaxation of {flow.name} has no job document.")
     started: Structure = MontyDecoder().process_decoded(job_doc.job.function_args[0])

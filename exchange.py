@@ -19,6 +19,7 @@ from atomate2.vasp.flows.core import DoubleRelaxMaker
 from atomate2.vasp.flows.exchange import ExchangeMaker
 from atomate2.vasp.jobs.core import RelaxMaker, StaticMaker
 from atomate2.vasp.sets.core import RelaxSetGenerator, StaticSetGenerator
+from job_names import name_jobs_by_formula
 
 PROJECT = "dft_pipeline2"
 # Workers of the project config. A job whose name contains a key below runs on that
@@ -80,6 +81,7 @@ def submit_structure(structure: Structure, name: str, relax: bool = True) -> Non
     if "magmom" in structure.site_properties:
         structure.remove_site_property("magmom")
     flow = exchange_maker(name, relax).make(structure)
+    name_jobs_by_formula(flow, structure.composition.reduced_formula)
     assign_workers(flow)
     submit_flow(flow, worker=PYTHON_WORKER, project=PROJECT)
 
@@ -87,6 +89,7 @@ def submit_structure(structure: Structure, name: str, relax: bool = True) -> Non
 def submit_vampire(model: HeisenbergModel, name: str) -> None:
     """Submit a flow named `name` that runs only the VAMPIRE scan of `model`."""
     flow = Flow([vampire_maker().make(model)], name=name)
+    name_jobs_by_formula(flow, model.formula)
     assign_workers(flow)
     submit_flow(flow, worker=PYTHON_WORKER, project=PROJECT)
 
