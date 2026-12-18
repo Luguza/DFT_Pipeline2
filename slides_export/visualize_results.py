@@ -29,7 +29,6 @@ from monty.json import MontyDecoder
 from pymatgen.analysis.magnetism.analyzer import CollinearMagneticStructureAnalyzer
 from pymatgen.io.vampire import VampireOutput
 
-from job_names import is_job, job_index
 from slides_export.plotting import (
     GRIDLINE,
     INK_MUTED,
@@ -65,10 +64,7 @@ def load_exchange_doc(db_id: str | None) -> dict:
         flows = jc.get_flows_info(
             states=FlowState.COMPLETED, sort=[("updated_on", -1)], with_jobs_info=True
         )
-        flow = next(
-            (f for f in flows if any(is_job(name, EXCHANGE_JOB) for name in f.job_names)),
-            None,
-        )
+        flow = next((f for f in flows if EXCHANGE_JOB in f.job_names), None)
         if flow is None:
             raise SystemExit(
                 f"No completed flow with a '{EXCHANGE_JOB}' job found in "
@@ -81,7 +77,7 @@ def load_exchange_doc(db_id: str | None) -> dict:
             raise SystemExit(f"No flow contains a job with db_id {db_id}.")
         flow = flows[-1]
     try:
-        idx = job_index(flow.job_names, EXCHANGE_JOB)
+        idx = flow.job_names.index(EXCHANGE_JOB)
     except ValueError:
         raise SystemExit(
             f"Flow '{flow.name}' ({flow.flow_id}) has no '{EXCHANGE_JOB}' job "
