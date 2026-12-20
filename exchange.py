@@ -34,31 +34,45 @@ WORKER_BY_JOB_NAME = {
 }
 
 # More and slower SCF steps, so the statics of frustrated orderings converge.
-SCF_SETTINGS = {"NELM": 300, "ALGO": "Normal"}
+SCF_SETTINGS: dict[str, object] = {"NELM": 300, "ALGO": "Normal"}
+D_ORBITAL = 2  # VASP's LDAUL
 # A third of VAMPIRE's default steps: on MnF2, NiO, Cr2O3 and Fe2O3 the Tc moved at most 3 %.
 # The scan ends at 1.25 times the model's mean-field Tc (VampireMaker's default).
 VAMPIRE_STEPS = MonteCarloSettings(equilibration_steps=5000, averaging_steps=10000)
 
 
-def relax_maker() -> DoubleRelaxMaker:
-    """Return the maker that relaxes the input structure before the exchange loop."""
+def hubbard_settings(u_by_metal: dict[str, float]) -> dict[str, dict[str, float]]:
+    """Return the INCAR settings that put `u_by_metal`, in eV, on d electrons, whatever the anion."""
+    return {
+        "LDAUU": u_by_metal,
+        "LDAUL": dict.fromkeys(u_by_metal, D_ORBITAL),
+        "LDAUJ": dict.fromkeys(u_by_metal, 0),
+    }
+
+
+def relax_maker(scf_settings: dict[str, object]) -> DoubleRelaxMaker:
+    """Return the maker that relaxes the input structure with `scf_settings` before the exchange loop."""
     # Twice, as Materials Project does: generated structures may start far from the minimum.
     return DoubleRelaxMaker.from_relax_maker(
-        RelaxMaker(input_set_generator=RelaxSetGenerator(user_incar_settings=SCF_SETTINGS))
+        RelaxMaker(input_set_generator=RelaxSetGenerator(user_incar_settings=scf_settings))
     )
 
 
-def exchange_maker(name: str, relax: bool) -> ExchangeMaker:
-    """Return the maker of the exchange flow named `name`, relaxing first if `relax`."""
+def exchange_maker(name: str, relax: bool, u_by_metal: dict[str, float] | None = None) -> ExchangeMaker:
+    """Return the maker of the exchange flow named `name`, relaxing first if `relax`.
+
+    `u_by_metal` replaces the Materials Project U values, which exist for oxides and fluorides only.
+    """
+    scf_settings = SCF_SETTINGS if u_by_metal is None else {**SCF_SETTINGS, **hubbard_settings(u_by_metal)}
     return ExchangeMaker(
         name=name,
         # Tight EDIFF: the J's come from energy differences of a few meV per ion.
         static_maker=StaticMaker(
             input_set_generator=StaticSetGenerator(
-                user_incar_settings={**SCF_SETTINGS, "EDIFF": 1e-7}
+                user_incar_settings={**scf_settings, "EDIFF": 1e-7}
             )
         ),
-        relax_maker=relax_maker() if relax else None,
+        relax_maker=relax_maker(scf_settings) if relax else None,
         vampire_maker=vampire_maker(),
     )
 
@@ -74,12 +88,14 @@ def assign_workers(flow: Flow) -> None:
         set_run_config(flow, name_filter=job_name, worker=worker)
 
 
-def submit_structure(structure: Structure, name: str, relax: bool = True) -> None:
-    """Submit the exchange flow named `name` of `structure`, relaxing first if `relax`."""
+def submit_structure(
+    structure: Structure, name: str, relax: bool = True, u_by_metal: dict[str, float] | None = None
+) -> None:
+    """Submit the exchange flow of `structure`; the other arguments are those of `exchange_maker`."""
     # The flow sets its own moments: ferromagnetic for the relaxation, enumerated for the loop.
     if "magmom" in structure.site_properties:
         structure.remove_site_property("magmom")
-    flow = exchange_maker(name, relax).make(structure)
+    flow = exchange_maker(name, relax, u_by_metal).make(structure)
     assign_workers(flow)
     submit_flow(flow, worker=PYTHON_WORKER, project=PROJECT)
 

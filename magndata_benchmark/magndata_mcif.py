@@ -20,6 +20,8 @@ FLOW_NAME_PREFIX = "magndata"
 BENCHMARK_RUN = "relaxed"
 # The run of the shell loop, on the relaxed parents of BENCHMARK_RUN.
 SHELL_LOOP_RUN = "shell loop"
+# The run that puts a U on materials the Materials Project input set runs without one.
+HUBBARD_RUN = "hubbard u"
 # The leading number of e.g. `_transition_temperature 225(2)`; the uncertainty is dropped.
 TRANSITION_TEMPERATURE_PATTERN = re.compile(r"_transition_temperature\s+['\"]?([0-9.]+)")
 
