@@ -1,4 +1,4 @@
-"""Submit the exchange flow of benchmark materials with a Hubbard U on Mn, to compare with their run without one.
+"""Submit the exchange flow of benchmark materials with a Hubbard U, to compare with their run without one.
 
 The Materials Project input set gives no U to compounds without oxygen or fluorine. The
 flow is that of the shell-loop run, relaxation first, so only the U differs.
@@ -22,7 +22,7 @@ from magndata_benchmark.magndata_mcif import (
 )
 from magndata_benchmark.submit_benchmark import has_flow
 
-U_BY_METAL = {"Mn": 3.9}  # eV, the Materials Project value for Mn in oxides
+U_BY_METAL = {"Co": 3.32, "Mn": 3.9}  # eV, the Materials Project values for oxides
 
 
 def main() -> None:
