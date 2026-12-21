@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 
 from jobflow_remote import JobController
+from pymatgen.io.vasp.sets import MPRelaxSet
 
 from exchange import PROJECT, submit_structure
 from magndata_benchmark.magndata_mcif import (
@@ -22,7 +23,8 @@ from magndata_benchmark.magndata_mcif import (
 )
 from magndata_benchmark.submit_benchmark import has_flow
 
-U_BY_METAL = {"Co": 3.32, "Mn": 3.9}  # eV, the Materials Project values for oxides
+# eV: the Materials Project values for oxides, applied whatever the anion
+U_BY_METAL: dict[str, float] = MPRelaxSet.CONFIG["INCAR"]["LDAUU"]["O"]
 
 
 def main() -> None:
