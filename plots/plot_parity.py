@@ -1,6 +1,6 @@
 """Plot the benchmark's Tc labels against experiment, from the table analyze_benchmark wrote.
 
-Usage, from the repo root: python -m slides_export.plot_parity <analysis output dir>
+Usage, from the repo root: python -m plots.plot_parity <analysis output dir>
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from magndata_benchmark.analyze_benchmark import CLOSE_FACTOR, TABLE_FILE
-from slides_export.plotting import GRIDLINE, INK_MUTED, SERIES_COLORS
+from plots.plotting import GRIDLINE, INK_MUTED, SERIES_COLORS
 
 PARITY_PLOT_FILE = "parity.png"
 LABEL_COLOR = SERIES_COLORS[0]  # blue

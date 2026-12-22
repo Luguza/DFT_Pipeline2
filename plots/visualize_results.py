@@ -1,6 +1,6 @@
 """Visualize the results of an exchange workflow.
 
-Usage, from the repo root: python -m slides_export.visualize_results [-id <db_id>]
+Usage, from the repo root: python -m plots.visualize_results [-id <db_id>]
 
 ``db_id`` is the jobflow-remote db_id of any job in the exchange flow (as shown
 by ``jf job list``); if omitted, the most recently completed exchange flow is
@@ -29,7 +29,7 @@ from monty.json import MontyDecoder
 from pymatgen.analysis.magnetism.analyzer import CollinearMagneticStructureAnalyzer
 from pymatgen.io.vampire import VampireOutput
 
-from slides_export.plotting import (
+from plots.plotting import (
     GRIDLINE,
     INK_MUTED,
     SERIES_COLORS,

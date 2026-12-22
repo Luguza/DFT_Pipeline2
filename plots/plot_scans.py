@@ -4,7 +4,7 @@ One figure per material: magnetisation, specific heat, susceptibility and invers
 susceptibility with its Curie-Weiss fit, stacked over a shared temperature axis,
 with the Monte Carlo and experimental Tc marked.
 
-Usage, from the repo root: python -m slides_export.plot_scans <output dir>
+Usage, from the repo root: python -m plots.plot_scans <output dir>
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from magndata_benchmark.magndata_mcif import (
     mcif_path_of_label,
     transition_temperature,
 )
-from slides_export.plotting import (
+from plots.plotting import (
     draw_inverse_susceptibility,
     draw_magnetisation,
     draw_specific_heat,

@@ -13,8 +13,8 @@ it against MAGNDATA and analyses the results.
   `select_benchmark.py` draws new materials into `mcif/`; `submit_benchmark.py`
   submits the shell-loop flows; `analyze_benchmark.py` reads
   their documents, then filters, calibrates and scores the labels.
-- [slides_export/](../slides_export/): figures and scenes for slides (scans, parity
-  plot, per-flow plots, Crystal Toolkit scenes). Nothing in the benchmark imports it.
+- [plots/](../plots/): figures and scenes (benchmark results and error diagnosis, scans,
+  per-flow plots, Crystal Toolkit scenes). Nothing in the benchmark imports it.
 - [notes/](../notes/): design notes. These are the source of truth for the design;
   read them, don't restate them here.
 - `results/` (gitignored): analysis output downloaded from the cluster.
