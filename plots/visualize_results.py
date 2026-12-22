@@ -1,16 +1,15 @@
-"""Visualize the results of an exchange workflow.
+"""Draw the results of one exchange flow: its VAMPIRE scan, its J couplings and its ordering energies.
 
 Usage, from the repo root: python -m plots.visualize_results [-id <db_id>]
 
-``db_id`` is the jobflow-remote db_id of any job in the exchange flow (as shown
-by ``jf job list``); if omitted, the most recently completed exchange flow is
-used. Plots are written to ``results/<db_id>_<formula_pretty>/``.
+``db_id`` is the jobflow-remote db_id of any job in the flow (as shown by ``jf job list``);
+without it, the most recently completed exchange flow is used. The figures go to
+``results/<db_id>_<formula>/``.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import matplotlib
@@ -20,26 +19,19 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import networkx as nx
 import numpy as np
-import pandas as pd
 from jobflow_remote import JobController
+from jobflow_remote.jobs.data import FlowInfo
 from jobflow_remote.jobs.state import FlowState
 from matplotlib.lines import Line2D
-from matplotlib.patches import FancyArrowPatch, Patch
-from monty.json import MontyDecoder
+from matplotlib.patches import Circle, FancyArrowPatch, Patch
 from pymatgen.analysis.magnetism.analyzer import CollinearMagneticStructureAnalyzer
-from pymatgen.io.vampire import VampireOutput
+from pymatgen.analysis.magnetism.heisenberg import HeisenbergModel
 
-from plots.plotting import (
-    GRIDLINE,
-    INK_MUTED,
-    SERIES_COLORS,
-    draw_inverse_susceptibility,
-    draw_magnetisation,
-    draw_susceptibility,
-    mark_transitions,
-)
+from exchange import PROJECT
+from magndata_benchmark.analyze_benchmark import EXCHANGE_DOCUMENT_JOB, job_index, load_exchange_document
+from plots.plot_scans import material_labels, plot_scan
+from plots.plotting import GRIDLINE, INK_MUTED, SERIES_COLORS
 
-PROJECT = "dft_pipeline2"
 RESULTS_DIR = Path(__file__).resolve().parent.parent / "results"
 
 # Magnetic ordering type -> colour. Fixed assignment, never cycled, so a given
@@ -51,182 +43,21 @@ ORDERING_COLORS = {
 }
 
 
-EXCHANGE_JOB = "build exchange doc"
-
-def load_exchange_doc(db_id: str | None) -> dict:
-    """Load the raw ExchangeDocument dict from the flow containing job ``db_id``.
-
-    Without a ``db_id`` the most recently completed exchange flow is used, i.e.
-    the newest COMPLETED flow that contains a ``build exchange doc`` job.
-    """
-    jc = JobController.from_project_name(PROJECT)
-    if db_id is None:
-        flows = jc.get_flows_info(
+def find_exchange_flow(controller: JobController, db_id: str | None) -> FlowInfo:
+    """Return the flow of the job `db_id`, or without one the most recently completed exchange flow."""
+    if db_id is not None:
+        flows = controller.get_flows_info(db_ids=[db_id], with_jobs_info=True)
+    else:
+        flows = controller.get_flows_info(
             states=FlowState.COMPLETED, sort=[("updated_on", -1)], with_jobs_info=True
         )
-        flow = next((f for f in flows if EXCHANGE_JOB in f.job_names), None)
-        if flow is None:
-            raise SystemExit(
-                f"No completed flow with a '{EXCHANGE_JOB}' job found in "
-                f"project {PROJECT}."
-            )
-        print(f"Using latest completed exchange flow: {flow.name} ({flow.flow_id})")
-    else:
-        flows = jc.get_flows_info(db_ids=[db_id], with_jobs_info=True)
-        if not flows:
-            raise SystemExit(f"No flow contains a job with db_id {db_id}.")
-        flow = flows[-1]
-    try:
-        idx = flow.job_names.index(EXCHANGE_JOB)
-    except ValueError:
-        raise SystemExit(
-            f"Flow '{flow.name}' ({flow.flow_id}) has no '{EXCHANGE_JOB}' job "
-            "- is this an exchange flow?"
-        ) from None
-    raw = jc.get_job_output(db_id=flow.db_ids[idx], load=True)
-    if raw is None:
-        raise SystemExit(
-            f"Job '{flow.job_names[idx]}' (db_id {flow.db_ids[idx]}) has no output "
-            "yet - has the flow finished?"
-        )
-    return raw, flow.db_ids
+    for flow in flows:
+        if job_index(flow, EXCHANGE_DOCUMENT_JOB) is not None:
+            return flow
+    raise SystemExit("No exchange flow found.")
 
 
-def load_vampire_output(doc: dict) -> VampireOutput:
-    """Return the VAMPIRE temperature scan stored in the exchange document."""
-    # Pydantic stores the dataclass as its plain fields, without "@class".
-    return VampireOutput(**doc["vampire_output"])
-
-
-def scan_table(vampire_output: VampireOutput) -> pd.DataFrame:
-    """Return the scan as columns T, m_total, m_<material id>, X_x, X_y, X_z, X_m."""
-    table = {"T": vampire_output.temperature, "m_total": vampire_output.magnetisation}
-    for material_id, magnetisation in enumerate(
-        vampire_output.material_magnetisation, start=1
-    ):
-        table[f"m_{material_id}"] = magnetisation
-    for axis, susceptibility in zip(
-        "xyz", vampire_output.susceptibility_components, strict=True
-    ):
-        table[f"X_{axis}"] = susceptibility
-    table["X_m"] = vampire_output.susceptibility
-    return pd.DataFrame(table)
-
-
-def material_moments(doc: dict) -> dict[int, tuple[str, str, float]]:
-    """Per-material saturation moments M_sat that Vampire normalizes to.
-
-    Vampire outputs the mean magnetization *length*, i.e. M/M_sat, where each
-    material's M_sat is its atomic spin moment. This mirrors pymatgen's
-    ``pymatgen.io.vampire``: one material per (sublattice, spin sign)
-    group, with the moment taken as ``|magmom|`` of a representative site.
-
-    Like atomate2's ``VampireMaker``, this reads the ground state ``magnetic_structures[0]``
-    (magnetic ions only), which is what ``sublattice_ids`` is indexed against -
-    ``structures`` retains the nonmagnetic ions and does not line up.
-
-    Returns ``{material_id: (element, "up"|"down", M_sat_in_muB)}``.
-    """
-    hm = doc.get("heisenberg_model")
-    if not hm:
-        return {}
-    structure = MontyDecoder().process_decoded(hm["magnetic_structures"][0])
-    sublattice_ids = hm["sublattice_ids"][0]
-    magmoms = structure.site_properties["magmom"]
-
-    reps: dict[int, int] = {}  # material id (1-indexed) -> representative site
-    mat_ids: dict[tuple[int, bool], int] = {}
-    for site, (sub_id, magmom) in enumerate(zip(sublattice_ids, magmoms, strict=True)):
-        group = (sub_id, magmom > 0)
-        mat_ids.setdefault(group, len(mat_ids) + 1)
-        reps.setdefault(mat_ids[group], site)
-
-    return {
-        mat_id: (
-            structure[site].specie.symbol,
-            "up" if magmoms[site] > 0 else "down",
-            abs(magmoms[site]),
-        )
-        for mat_id, site in sorted(reps.items())
-    }
-
-
-def material_labels(doc: dict) -> list[str]:
-    """Return a legend label per VAMPIRE material, e.g. "Mn ↑ (M_s = 4.60 muB)"."""
-    arrows = {"up": r"$\uparrow$", "down": r"$\downarrow$"}
-    return [
-        rf"{element} {arrows[spin]} ($M_s$ = {moment:.2f} $\mu_B$)"
-        for element, spin, moment in material_moments(doc).values()
-    ]
-
-
-def save_scan_figure(figure: plt.Figure, axes: plt.Axes, doc: dict, path: Path) -> None:
-    """Title, label and save a single-panel scan figure of `doc` to `path`."""
-    axes.set_xlabel("Temperature (K)")
-    axes.set_title(f"{doc.get('formula_pretty', '')} Vampire Monte Carlo".strip())
-    axes.legend(frameon=False)
-    figure.tight_layout()
-    figure.savefig(path, dpi=300)
-    plt.close(figure)
-    print(f"Wrote {path}")
-
-
-def plot_magnetization(doc: dict, outdir: Path, save_df=False) -> None:
-    """Plot the Vampire M(T) curves with the critical temperature marked."""
-    if not doc.get("vampire_output"):
-        print("Exchange doc has no vampire output; skipping magnetization plot.")
-        return
-
-    scan = load_vampire_output(doc)
-    if save_df:
-        out = outdir / "magnetization.csv"
-        scan_table(scan).to_csv(out, index=False)
-        print(f"Wrote {out}")
-
-    figure, axes = plt.subplots(figsize=(6, 4))
-    draw_magnetisation(axes, scan, material_labels(doc))
-    mark_transitions(axes, doc["critical_temperature"])
-    save_scan_figure(figure, axes, doc, outdir / "magnetization.png")
-
-
-def plot_susceptibility(doc: dict, outdir: Path) -> None:
-    """Plot the Vampire susceptibility, mean and x/y/z components, with the critical temperature marked."""
-    if not doc.get("vampire_output"):
-        print("Exchange doc has no vampire output; skipping susceptibility plot.")
-        return
-
-    figure, axes = plt.subplots(figsize=(6, 4))
-    draw_susceptibility(axes, load_vampire_output(doc), with_components=True)
-    mark_transitions(axes, doc["critical_temperature"])
-    save_scan_figure(figure, axes, doc, outdir / "susceptibility.png")
-
-
-def plot_inverse_susceptibility(doc: dict, outdir: Path) -> None:
-    """Plot 1/chi against temperature with the Curie-Weiss fit of its tail."""
-    if not doc.get("vampire_output"):
-        print("Exchange doc has no vampire output; skipping inverse susceptibility.")
-        return
-
-    tc = doc["critical_temperature"]
-    figure, axes = plt.subplots(figsize=(6, 4))
-    fit = draw_inverse_susceptibility(axes, load_vampire_output(doc), tc)
-    mark_transitions(axes, tc)
-    if fit is None:
-        print("No T_c or too few points above the critical region; no Curie-Weiss fit.")
-    else:
-        print(
-            f"Curie-Weiss fit over T >= {fit['t_start']:.0f} K ({fit['n']:.0f} points): "
-            f"theta = {fit['theta']:.0f} K vs Monte Carlo T_c = {tc:.0f} K"
-        )
-        if fit["theta"] <= 0:
-            print(
-                "  theta < 0: the tail is a ferrimagnetic/antiferromagnetic "
-                "hyperbola, so this is the asymptotic theta, not T_C(MFT)."
-            )
-    save_scan_figure(figure, axes, doc, outdir / "inverse_susceptibility.png")
-
-
-def plot_exchange_graph(doc: dict, outdir: Path) -> None:
+def plot_exchange_graph(model: HeisenbergModel, outdir: Path) -> None:
     """Draw the interaction graph: magnetic sites joined by J couplings.
 
     Nodes are the magnetic sites of the ground-state interaction graph
@@ -241,24 +72,13 @@ def plot_exchange_graph(doc: dict, outdir: Path) -> None:
     colour back to the moment-independent fit parameter in meV/muB^2 and the
     bond distance. Intra-site couplings are self-loops.
     """
-    hm = doc.get("heisenberg_model")
-    if not hm:
-        print("Exchange doc has no heisenberg model; skipping exchange graph.")
-        return
-
-    ig = MontyDecoder().process_decoded(hm["igraph"])
-    graph = ig.graph
-    structure = ig.structure
+    graph = model.igraph.graph
+    structure = model.igraph.structure
     magmoms = structure.site_properties["magmom"]
-    sublattice_ids = hm.get("sublattice_ids", [[]])[0]  # node index -> sublattice id
+    sublattice_ids = model.sublattice_ids[0]  # node index -> sublattice id
 
-    # Map each fitted J value back to its coupling label and to the (J, distance)
-    # shown in the legend. Colour is assigned per label. ``dists`` is keyed by
-    # the same label, so couplings sort by distance.
-    dists = hm.get("dists", {})
-    ex_params = {k: v for k, v in hm.get("ex_params", {}).items() if k != "E0"}
-    keys = sorted(ex_params, key=lambda k: (dists.get(k, float("inf")), k))
-    key_info = {k: (ex_params[k], dists.get(k)) for k in keys}
+    ex_params = {k: v for k, v in model.ex_params.items() if k != "E0"}
+    keys = sorted(ex_params, key=lambda k: (model.dists[k], k))
     key_colors = {
         k: SERIES_COLORS[(i + 1) % len(SERIES_COLORS)] for i, k in enumerate(keys)
     }
@@ -330,7 +150,7 @@ def plot_exchange_graph(doc: dict, outdir: Path) -> None:
         r = 0.22
         loop = pos[u] + direction * r
         color = key_colors.get(key, INK_MUTED)
-        ax.add_patch(plt.Circle(loop, r, fill=False, zorder=2, lw=2.5, color=color))
+        ax.add_patch(Circle(loop, r, fill=False, zorder=2, lw=2.5, color=color))
         edge_label(loop + direction * r, weight, color)
 
     # Nodes: coloured by spin, labelled with element, sublattice index and the
@@ -340,8 +160,7 @@ def plot_exchange_graph(doc: dict, outdir: Path) -> None:
         ax.scatter(*pos[n], s=3200, zorder=3,
                    color=SERIES_COLORS[0] if up else SERIES_COLORS[5],
                    edgecolors="white", linewidths=2)
-        sub = sublattice_ids[n] if n < len(sublattice_ids) else "?"
-        ax.annotate(rf"$\mathrm{{{structure[n].specie.symbol}}}_{{{sub}}}$"
+        ax.annotate(rf"$\mathrm{{{structure[n].specie.symbol}}}_{{{sublattice_ids[n]}}}$"
                     "\n"
                     rf"${magmoms[n]:+.2f}\,\mu_B$",
                     pos[n], color="white", ha="center", va="center",
@@ -351,10 +170,7 @@ def plot_exchange_graph(doc: dict, outdir: Path) -> None:
     # moment-independent fit parameter behind the meV numbers on the edges.
     handles = []
     for key in keys:
-        j, dist = key_info[key]
-        label = f"{key} = {j:.3f} meV/$\\mu_B^2$"
-        if dist is not None:
-            label += f",  $d$ = {dist:.2f} $\\AA$"
+        label = f"{key} = {ex_params[key]:.3f} meV/$\\mu_B^2$,  $d$ = {model.dists[key]:.2f} $\\AA$"
         handles.append(Line2D([0], [0], color=key_colors[key], lw=2.5, label=label))
     if handles:
         ax.legend(handles=handles, frameon=False, loc="upper center",
@@ -363,7 +179,7 @@ def plot_exchange_graph(doc: dict, outdir: Path) -> None:
                   title=r"edge labels: $J_{ij}\,|m_i m_j|$ in meV (VAMPIRE ucf)",
                   title_fontsize=8)
 
-    ax.set_title(f"{doc.get('formula_pretty', '')} exchange couplings".strip(), pad=2)
+    ax.set_title(f"{model.formula} exchange couplings", pad=2)
     ax.set_aspect("equal")
     ax.margins(0.18)
     ax.axis("off")
@@ -375,7 +191,7 @@ def plot_exchange_graph(doc: dict, outdir: Path) -> None:
     print(f"Wrote {out}")
 
 
-def plot_ordering_energies(doc: dict, outdir: Path) -> None:
+def plot_ordering_energies(model: HeisenbergModel, outdir: Path) -> None:
     """Bar plot of the DFT energy of every ordering, coloured by ordering type.
 
     These are the energies the Heisenberg fit was built on, per magnetic ion and
@@ -388,18 +204,10 @@ def plot_ordering_energies(doc: dict, outdir: Path) -> None:
     therefore cannot tip the classification. Bars are sorted by energy; the tick
     keeps the original index, which is what the ``ex_mat`` rows refer to.
     """
-    hm = doc.get("heisenberg_model")
-    if not hm:
-        print("Exchange doc has no heisenberg model; skipping ordering energies.")
-        return
-
-    decoder = MontyDecoder()
-    energies = hm["energies_per_magnetic_ion"]
+    energies = model.energies_per_magnetic_ion
     types = [
-        CollinearMagneticStructureAnalyzer(
-            decoder.process_decoded(s), make_primitive=False
-        ).ordering.value
-        for s in hm["magnetic_structures"]
+        CollinearMagneticStructureAnalyzer(structure, make_primitive=False).ordering.value
+        for structure in model.magnetic_structures
     ]
 
     order = sorted(range(len(energies)), key=lambda i: energies[i])
@@ -448,7 +256,7 @@ def plot_ordering_energies(doc: dict, outdir: Path) -> None:
     ax.set_xticklabels([str(i) for i in order])
     ax.set_xlabel("Ordering index")
     ax.set_ylabel(r"$E - E_\mathrm{gs}$ (meV / magnetic ion)")
-    ax.set_title(f"{doc.get('formula_pretty', '')} magnetic ordering energies".strip())
+    ax.set_title(f"{model.formula} magnetic ordering energies")
     ax.margins(y=0.12)  # headroom for the cap labels
     ax.set_axisbelow(True)
     ax.grid(axis="y", color=GRIDLINE, lw=0.5)
@@ -462,34 +270,33 @@ def plot_ordering_energies(doc: dict, outdir: Path) -> None:
     print(f"Wrote {out}")
 
 
-def write_exchange_doc(doc: dict, outdir: Path) -> None:
-    """Write the ExchangeDocument to a JSON file."""
-    out = outdir / "exchange_doc.json"
-    with open(out, "w") as f:
-        json.dump(doc, f, indent=2)
-    print(f"Wrote {out}")
-
-
 def main() -> None:
+    """Draw the figures of the chosen flow into its folder in results/."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "-id", 
-        "--db_id", 
-        default=None, 
-        help="db_id of any job in the exchange flow "
-             "(default: latest completed exchange flow)")
-    args = parser.parse_args()
+    parser.add_argument("-id", "--db_id", help="db_id of any job in the flow (default: latest completed exchange flow)")
+    db_id: str | None = parser.parse_args().db_id
 
-    doc, flow_ids = load_exchange_doc(args.db_id)
-    outdir = RESULTS_DIR / f"{min(flow_ids)}_{doc['formula_pretty']}"
+    controller = JobController.from_project_name(PROJECT)
+    flow = find_exchange_flow(controller, db_id)
+    document = load_exchange_document(controller, flow)
+    if document is None:
+        raise SystemExit(f"{flow.name} has no exchange document yet.")
+    model = document.heisenberg_model
+    outdir = RESULTS_DIR / f"{min(flow.db_ids)}_{document.formula_pretty}"
     outdir.mkdir(parents=True, exist_ok=True)
 
-    plot_magnetization(doc, outdir, save_df=True)
-    plot_susceptibility(doc, outdir)
-    plot_inverse_susceptibility(doc, outdir)
-    plot_exchange_graph(doc, outdir)
-    plot_ordering_energies(doc, outdir)
-    write_exchange_doc(doc, outdir)
+    if document.vampire_output is not None:
+        plot_scan(
+            document.vampire_output,
+            material_labels(model),
+            document.critical_temperature,
+            experimental_tc=None,
+            title=flow.name,
+            path=outdir / "scan.png",
+        )
+    plot_exchange_graph(model, outdir)
+    plot_ordering_energies(model, outdir)
+    print(f"{flow.name}: figures in {outdir}")
 
 
 if __name__ == "__main__":

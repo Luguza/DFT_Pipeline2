@@ -25,7 +25,7 @@ GRIDLINE = "#e1e0d9"
 TOTAL_COLOR = "black"
 FIT_COLOR = SERIES_COLORS[5]  # red
 FIT_WINDOW_ALPHA = 0.07
-COMPONENT_ALPHA = 0.5  # sublattice and axis curves, behind the bold mean
+COMPONENT_ALPHA = 0.5  # sublattice curves, behind the bold total
 
 # Curie-Weiss fit window (see ``curie_weiss_fit``): the lowest temperature the
 # window may reach, in units of T_c; the top fraction of the allowed range taken
@@ -82,15 +82,9 @@ def draw_specific_heat(axes: Axes, scan: VampireOutput) -> None:
     style_axes(axes, r"$C_v$ (VAMPIRE units)")
 
 
-def draw_susceptibility(axes: Axes, scan: VampireOutput, with_components: bool = False) -> None:
-    """Draw the mean susceptibility of `scan` bold and, if asked, its x, y and z components thin."""
-    axes.plot(scan.temperature, scan.susceptibility, color=SERIES_COLORS[0], linewidth=2, label="mean")
-    if with_components:
-        for index, (axis_name, component) in enumerate(zip("xyz", scan.susceptibility_components, strict=True)):
-            axes.plot(
-                scan.temperature, component, color=SERIES_COLORS[index + 1],
-                linewidth=1.5, alpha=COMPONENT_ALPHA, label=rf"$\chi_{axis_name}$",
-            )
+def draw_susceptibility(axes: Axes, scan: VampireOutput) -> None:
+    """Draw the mean susceptibility of `scan`."""
+    axes.plot(scan.temperature, scan.susceptibility, color=SERIES_COLORS[0], linewidth=2)
     style_axes(axes, r"$\chi$ (VAMPIRE units)")
 
 

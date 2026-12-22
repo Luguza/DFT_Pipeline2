@@ -57,7 +57,7 @@ def plot_scan(
     scan: VampireOutput,
     labels: list[str],
     monte_carlo_tc: float | None,
-    experimental_tc: float,
+    experimental_tc: float | None,
     title: str,
     path: Path,
 ) -> None:

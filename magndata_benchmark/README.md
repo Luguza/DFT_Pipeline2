@@ -72,5 +72,13 @@ when it is within a factor 1.5 of experiment.
 - `calibration_comparison.csv`: k, the median error factor and the share of close
   labels, for each calibration candidate.
 
-To draw the parity plot of labels against experiment, run
-`python -m slides_export.plot_parity <output dir>`.
+`plots.plot_benchmark` draws every figure from this table and needs no database: where
+materials are lost, core-hours, labels against experiment, and the Tc error against the
+Hubbard U, the moments and the fit. Each figure is a PDF and its caption for LaTeX, and a
+PNG with both, next to the table, in the style of [notes/figure_style.md](../notes/figure_style.md):
+
+```bash
+python -m plots.plot_benchmark <output dir>
+```
+
+The funnel and the costs leave out the four hand-picked materials (MnF2, Cr2O3, Fe2O3, NiO).
