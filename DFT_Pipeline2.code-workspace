@@ -1,21 +1,31 @@
 {
 	"folders": [
 		{
+			"name": "DFT_Pipeline2",
 			"path": "."
 		},
 		{
+			"name": "atomate2",
 			"path": "../atomate2"
 		},
 		{
+			"name": "jobflow-remote",
+			"path": "../jobflow-remote"
+		},
+		{
+			"name": "pymatgen",
 			"path": "../pymatgen"
 		},
 		{
+			"name": "pymatgen-core",
 			"path": "../pymatgen-core"
 		},
 		{
+			"name": "slides",
 			"path": "../slides"
 		},
 		{
+			"name": "thesis",
 			"path": "../thesis"
 		}
 	],
