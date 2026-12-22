@@ -27,6 +27,8 @@ UNLABELLED_COLOR = "#595959"
 GRID_COLOR = "#DDDDDD"
 BAND_COLOR = "#D6D6D6"
 BAND_EDGE_COLOR = "#7F7F7F"  # keeps the band and its legend entry visible on white
+# The grey band spans this factor above and below a ratio of 1.
+BAND_FACTOR = 1.5
 
 
 def use_paper_style() -> None:

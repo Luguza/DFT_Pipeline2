@@ -53,7 +53,7 @@ Each script writes its caption from the data, so the numbers match the plot:
 ## Open
 
 - No error bars yet. Candidates are the spread of the Monte Carlo Tc over seeds and a
-  bootstrap interval of the median error.
+  bootstrap interval of the geometric standard deviation.
 - ICML's text asks for Type 1 fonts only. Ours are TrueType, which NeurIPS accepts. A
   submission to ICML may need matplotlib's `text.usetex`.
 - The thesis is set in Latin Modern, not Times. Change `font.family` for figures there if

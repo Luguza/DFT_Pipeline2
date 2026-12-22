@@ -23,7 +23,7 @@ from plots.plot_fit_quality import plot_fit_quality
 from plots.plot_hubbard_bias import plot_hubbard_bias
 from plots.plot_label_funnel import plot_label_funnel
 from plots.plot_moments import plot_moments
-from plots.plot_parity import plot_parity
+from plots.plot_parity import plot_calibration, plot_parity
 
 # MnF2, Cr2O3, Fe2O3 and NiO were picked by hand, and their shell-loop flows ran no relaxation.
 HAND_PICKED_ENTRIES = ["0.15", "0.59", "0.65", "1.800"]
@@ -50,7 +50,7 @@ def main() -> None:
     use_paper_style()
     plot_label_funnel(drawn, directory)
     plot_costs(drawn, directory)
-    for plot in (plot_parity, plot_hubbard_bias, plot_moments, plot_fit_quality):
+    for plot in (plot_parity, plot_calibration, plot_hubbard_bias, plot_moments, plot_fit_quality):
         plot(materials, directory)
 
 

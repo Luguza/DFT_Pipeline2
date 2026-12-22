@@ -28,7 +28,11 @@ label, and the error is above target. Last full benchmark (relaxed, 2026-12-04,
 | Within a factor 1.5 | 2 of 4 | ≥ 75 % |
 | Cost per material | ~130 core-hours mean, up to ~400 (FeSn) | bounded |
 
-Errors are measured as factors, because −50 % and +100 % are equally wrong.
+Errors are measured as factors, because −50 % and +100 % are equally wrong. Since
+2026-12-22 the analysis scores r = ln(Tc / Tc_exp) before and after the calibration by
+three factors: the geometric mean ratio exp(mean r), the mean error factor exp(mean |r|)
+and the geometric standard deviation exp(std r). It no longer uses the median and the
+share within a factor 1.5.
 
 The shell loop (2026-12-11) replaced the fixed cutoff. On MnF2, NiO, Cr2O3 and Fe2O3
 it converges with the same Tc as the fixed-cutoff refit, in 10–16 statics instead of
@@ -83,6 +87,9 @@ MnO and NiO so far.
   exp.). Fits use only stable orderings (moments within 15 % of the lowest ordering's).
 - No fixed cutoff serves all materials (2 shells for NiO, MnF2; 4 for Cr2O3, Fe2O3).
 - An energy difference as a stand-in Tc is too crude.
+- (S+1)/S is always applied before the calibration (decided 2026-12-22), no longer chosen
+  by it: with exact J's it brings classical Monte Carlo to experiment within a log spread
+  of 0.07. S = round(|m|)/2 rounds 4.5 µB down (Fe2O3 gets S = 2).
 
 ## Open avenues
 
@@ -102,11 +109,6 @@ basin. Not investigated.
 **Moment stability as a filter (undecided).** Dropping a material when more than 10 %
 of its orderings are unstable would hit 2 of 17 materials with a gap but 14 of 24
 metals, and cut the labels from 20 to 14 with a worse median error (×1.51 → ×1.76).
-
-**(S+1)/S correction.** Wanted in principle; not yet fixed in the analysis instead of
-chosen by the calibration. S = round(|m|)/2 rounds 4.5 µB down (Fe2O3 gets S = 2).
-The neutron-J comparison supports fixing it: with exact J's, (S+1)/S brings classical
-Monte Carlo to experiment within a log spread of 0.07.
 
 **A filter without MAGNDATA.** Production has no reference ordering, so the filter may
 use only the workflow's output: stable statics per parameter, CV R² ≥ 0.9, a moment of
@@ -129,7 +131,7 @@ once on a new random test set.
 2. Explain the wrong ground states.
 3. Check the MAGNDATA-free filter on the benchmark.
 4. Run 30–50 MAGNDATA materials with known Tc (running since 2026-12-17, 40 materials). Report the labelled share (insulators
-   and intermetallics apart), the median error factor, the share within 1.5 and the
+   and intermetallics apart), mean error factor and geometric standard deviation of the labels and the
    core-hours per material. Share and cost decide whether a large dataset fits the
    compute budget.
 5. Alongside: merge the upstream pieces (atomate2 #1528, pymatgen #4786, the cutoff in

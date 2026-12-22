@@ -10,8 +10,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.transforms import Bbox
 
-from magndata_benchmark.analyze_benchmark import CLOSE_FACTOR
-from plots.paper_style import BAND_COLOR, BAND_EDGE_COLOR, CLASS_COLORS, SMALL_FONT_SIZE, formula_label
+from plots.paper_style import BAND_COLOR, BAND_EDGE_COLOR, BAND_FACTOR, CLASS_COLORS, SMALL_FONT_SIZE, formula_label
 
 MARKER_SIZE = 4  # pt
 MARKER_EDGE_WIDTH = 0.8  # pt
@@ -57,11 +56,9 @@ def label_handles() -> list[Line2D]:
     return [point_handle("black", "label"), point_handle("black", "removed by filter", filled=False)]
 
 
-def band_handle() -> Patch:
-    """Return the legend entry of the band of close Tc's."""
-    return Patch(
-        facecolor=BAND_COLOR, edgecolor=BAND_EDGE_COLOR, linewidth=0.5, label=f"within a factor {CLOSE_FACTOR}"
-    )
+def band_handle(label: str = f"within a factor {BAND_FACTOR}") -> Patch:
+    """Return the legend entry `label` of the grey band."""
+    return Patch(facecolor=BAND_COLOR, edgecolor=BAND_EDGE_COLOR, linewidth=0.5, label=label)
 
 
 def dashed_line_handle(label: str) -> Line2D:

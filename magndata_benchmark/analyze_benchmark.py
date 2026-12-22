@@ -2,7 +2,7 @@
 
 Reads each flow's ExchangeDocument, with its VAMPIRE scan, and job states from the
 database, so changing a rule or a threshold needs no new DFT. Writes one row per
-material and the comparison of the calibrations.
+material, and the calibration with the labels' leave-one-out errors.
 
 Usage, from the repo root: python -m magndata_benchmark.analyze_benchmark <output dir> [--runs <run> ...]
 """
@@ -71,17 +71,11 @@ MIN_CROSS_VALIDATED_R_SQUARED = 0.9
 # Monte Carlo ground state to count as the DFT's lowest ordering.
 MIN_GROUND_STATE_ORDER = 0.9
 
-# Uncalibrated Tc's that the calibration compares: (a) and (b) of the design.
-MONTE_CARLO = "monte_carlo"
-MONTE_CARLO_QUANTUM = "monte_carlo_quantum"  # times (S+1)/S
-CALIBRATION_CANDIDATES = (MONTE_CARLO, MONTE_CARLO_QUANTUM)
 # A moment below 1 muB still counts as spin 1/2, the smallest spin.
 MIN_TWICE_SPIN = 1
-# A label counts as close if it is within this factor of experiment, above or below.
-CLOSE_FACTOR = 1.5
 
 TABLE_FILE = "benchmark_table.csv"
-CALIBRATION_FILE = "calibration_comparison.csv"
+CALIBRATION_FILE = "calibration.csv"
 
 
 @dataclass(frozen=True)
@@ -131,6 +125,15 @@ class MaterialDiagnostics:
         relaxation: dict[str, object] | None = fields.pop("relaxation")
         exchange: dict[str, object] | None = fields.pop("exchange")
         return {**fields, **(relaxation or {}), **(exchange or {})}
+
+
+@dataclass(frozen=True)
+class ErrorStatistics:
+    """How far Tc's are off experiment, each as a factor."""
+
+    geometric_mean_ratio: float  # exp of the mean ln(Tc / Tc_exp): above 1 means too high on average
+    mean_error_factor: float  # exp of the mean |ln(Tc / Tc_exp)|
+    geometric_standard_deviation: float  # exp of the standard deviation of ln(Tc / Tc_exp)
 
 
 # --- Loading -------------------------------------------------------------------------
@@ -336,15 +339,12 @@ def failed_rules(row: MaterialDiagnostics) -> list[str]:
 # --- Calibration ---------------------------------------------------------------------
 
 
-def uncalibrated_tcs(row: MaterialDiagnostics) -> dict[str, float | None]:
-    """Return each candidate Tc of `row` before calibration, keyed by candidate name."""
+def uncalibrated_tc(row: MaterialDiagnostics) -> float:
+    """Return the Monte Carlo Tc of the kept `row` times (S+1)/S, in K, before calibration."""
     exchange = row.exchange
     if exchange is None or exchange.monte_carlo_tc is None:
-        return dict.fromkeys(CALIBRATION_CANDIDATES)
-    return {
-        MONTE_CARLO: exchange.monte_carlo_tc,
-        MONTE_CARLO_QUANTUM: exchange.monte_carlo_tc * quantum_spin_factor(exchange.mean_moment),
-    }
+        raise ValueError(f"{row.entry} has no Monte Carlo Tc, so the filter should have removed it.")
+    return exchange.monte_carlo_tc * quantum_spin_factor(exchange.mean_moment)
 
 
 def quantum_spin_factor(moment: float) -> float:
@@ -353,28 +353,24 @@ def quantum_spin_factor(moment: float) -> float:
     return (spin + 1) / spin
 
 
-def compare_calibrations(kept: list[MaterialDiagnostics]) -> pd.DataFrame:
-    """Return, per candidate, its scale k and its leave-one-out errors on the kept rows."""
-    comparison = []
-    for candidate in CALIBRATION_CANDIDATES:
-        pairs = [(tc, row.experimental_tc) for row in kept if (tc := uncalibrated_tcs(row)[candidate]) is not None]
-        predicted, experimental = np.array(pairs).T
-        errors = log_errors(leave_one_out_calibrated(predicted, experimental), experimental)
-        comparison.append(
-            {
-                "candidate": candidate,
-                "materials": len(pairs),
-                "k": fit_scale(predicted, experimental),
-                "median_error_factor": float(np.exp(np.median(errors))),
-                "share_close": float(np.mean(errors <= np.log(CLOSE_FACTOR))),
-            }
-        )
-    return pd.DataFrame(comparison)
+def log_ratios(predicted: np.ndarray, experimental: np.ndarray) -> np.ndarray:
+    """Return ln(predicted / experimental): positive where predicted is too high."""
+    return np.log(predicted / experimental)
 
 
 def log_errors(predicted: np.ndarray, experimental: np.ndarray) -> np.ndarray:
     """Return |ln(predicted / experimental)|, so a factor too high and too low weigh the same."""
-    return np.abs(np.log(predicted / experimental))
+    return np.abs(log_ratios(predicted, experimental))
+
+
+def error_statistics(predicted: np.ndarray, experimental: np.ndarray) -> ErrorStatistics:
+    """Return how far the Tc's `predicted` are off the Tc's `experimental`."""
+    ratios = log_ratios(predicted, experimental)
+    return ErrorStatistics(
+        geometric_mean_ratio=float(np.exp(np.mean(ratios))),
+        mean_error_factor=float(np.exp(np.mean(np.abs(ratios)))),
+        geometric_standard_deviation=float(np.exp(np.std(ratios, ddof=1))),  # sample standard deviation: n - 1
+    )
 
 
 def fit_scale(predicted: np.ndarray, experimental: np.ndarray) -> float:
@@ -391,19 +387,10 @@ def leave_one_out_calibrated(predicted: np.ndarray, experimental: np.ndarray) ->
     return calibrated
 
 
-def label_temperatures(kept: list[MaterialDiagnostics], candidate: str) -> dict[str, float]:
-    """Return the leave-one-out calibrated `candidate` Tc of each kept entry, in K."""
-    pairs = [(row, tc) for row in kept if (tc := uncalibrated_tcs(row)[candidate]) is not None]
-    predicted = np.array([tc for _row, tc in pairs])
-    experimental = np.array([row.experimental_tc for row, _tc in pairs])
-    calibrated = leave_one_out_calibrated(predicted, experimental)
-    return {row.entry: float(label) for (row, _tc), label in zip(pairs, calibrated, strict=True)}
-
-
 def main() -> None:
     """Diagnose every flow, filter and calibrate, and write the report."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output_directory", type=Path, help="Folder for the table and the comparison.")
+    parser.add_argument("output_directory", type=Path, help="Folder for the table and the calibration.")
     parser.add_argument(
         "--runs", nargs="+", default=[SHELL_LOOP_RUN],
         help=f"Runs to read, e.g. '{SHELL_LOOP_RUN}' '{HUBBARD_RUN}'. A later run replaces an earlier one's material.",
@@ -416,20 +403,28 @@ def main() -> None:
     rows = [diagnose(controller, flow) for flow in find_flows_of_runs(controller, arguments.runs)]
     kept = [row for row in rows if not failed_rules(row)]
 
-    comparison = compare_calibrations(kept)
-    comparison.to_csv(output_directory / CALIBRATION_FILE, index=False)
-    best_candidate = str(comparison.loc[comparison["median_error_factor"].idxmin(), "candidate"])
-    labels = label_temperatures(kept, best_candidate)
+    predicted = np.array([uncalibrated_tc(row) for row in kept])
+    experimental = np.array([row.experimental_tc for row in kept])
+    labels = leave_one_out_calibrated(predicted, experimental)
+    calibration = pd.DataFrame(
+        [
+            {"tc": stage, "materials": len(kept), **asdict(error_statistics(tc, experimental))}
+            for stage, tc in (("uncalibrated", predicted), ("calibrated leave-one-out", labels))
+        ]
+    )
+    calibration.to_csv(output_directory / CALIBRATION_FILE, index=False)
 
     table = pd.DataFrame([row.as_flat_dict() for row in rows])
     table["failed_rules"] = ["; ".join(failed_rules(row)) for row in rows]
-    table["tc_label"] = table["entry"].map(labels)
+    kept_entries = [row.entry for row in kept]
+    table["uncalibrated_tc"] = table["entry"].map(dict(zip(kept_entries, predicted, strict=True)))
+    table["tc_label"] = table["entry"].map(dict(zip(kept_entries, labels, strict=True)))
     table["log_error"] = log_errors(table["tc_label"].to_numpy(), table["experimental_tc"].to_numpy())
     table.to_csv(output_directory / TABLE_FILE, index=False)
 
     print(table.to_string())
-    print(f"\nLabels calibrated with {best_candidate}:")
-    print(comparison.to_string(index=False))
+    print(f"\nMonte Carlo Tc times (S+1)/S, k = {fit_scale(predicted, experimental):.3f}:")
+    print(calibration.to_string(index=False))
 
 
 if __name__ == "__main__":

@@ -54,14 +54,19 @@ Then it does three things.
 - it has no scan, the model's Monte Carlo ground state is not the DFT's lowest
   ordering, or the scan shows no transition.
 
-**Calibrate.** The Monte Carlo Tc of classical spins is fitted to experiment with one
-scale factor k, on a log scale. There are two candidates: the plain Monte Carlo Tc,
-and the same Tc times (S+1)/S. The script keeps the candidate with the smaller median
-error. Each label is calibrated with the k fitted on all the *other* materials
-(leave-one-out), so no label sees its own experimental Tc.
+**Calibrate.** The Monte Carlo Tc of classical spins, times (S+1)/S, is fitted to
+experiment with one scale factor k, on a log scale. Each label is calibrated with the k
+fitted on all the *other* materials (leave-one-out), so no label sees its own
+experimental Tc.
 
-**Score.** Errors are measured as factors, |ln(Tc / Tc_exp)|. A label counts as close
-when it is within a factor 1.5 of experiment.
+**Score.** Errors are computed on r = ln(Tc / Tc_exp): relative, and a factor too
+high weighs the same as a factor too low. The script reports three numbers, each as a
+factor, before and after the calibration:
+
+- the geometric mean ratio exp(mean r): above 1, the Tc's are too high on average.
+  Before the calibration it is 1/k; after it, 1;
+- the mean error factor exp(mean |r|): 1.7 means a Tc is off by a factor 1.7 on average;
+- the geometric standard deviation exp(std r), with n − 1: the scatter.
 
 ## Output
 
@@ -69,12 +74,11 @@ when it is within a factor 1.5 of experiment.
 
 - `benchmark_table.csv`: one row per material, with its diagnostics, the rules it
   fails, its label and its error;
-- `calibration_comparison.csv`: k, the median error factor and the share of close
-  labels, for each calibration candidate.
+- `calibration.csv`: the three numbers of the Score, before and after the calibration.
 
 `plots.plot_benchmark` draws every figure from this table and needs no database: where
-materials are lost, core-hours, labels against experiment, and the Tc error against the
-Hubbard U, the moments and the fit. Each figure is a PDF and its caption for LaTeX, and a
+materials are lost, core-hours, labels against experiment, the Tc's before and after the
+calibration, and the Tc error against the Hubbard U, the moments and the fit. Each figure is a PDF and its caption for LaTeX, and a
 PNG with both, next to the table, in the style of [notes/figure_style.md](../notes/figure_style.md):
 
 ```bash

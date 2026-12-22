@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
 
-from magndata_benchmark.analyze_benchmark import CLOSE_FACTOR, MIN_CROSS_VALIDATED_R_SQUARED, log_errors
+from magndata_benchmark.analyze_benchmark import MIN_CROSS_VALIDATED_R_SQUARED, log_errors
 from plots.material_points import (
     band_handle,
     class_handles,
@@ -19,7 +19,7 @@ from plots.material_points import (
     label_handles,
     name_points,
 )
-from plots.paper_style import BAND_COLOR, BAND_EDGE_COLOR, TEXT_WIDTH, save_figure
+from plots.paper_style import BAND_COLOR, BAND_EDGE_COLOR, BAND_FACTOR, TEXT_WIDTH, save_figure
 
 FIGURE_NAME = "fit_quality"
 FIGURE_HEIGHT = 3.0  # inches
@@ -35,7 +35,7 @@ def plot_fit_quality(materials: pd.DataFrame, directory: Path) -> None:
     with_tc = with_tc.assign(error_factor=np.exp(errors), fit_error=1 - with_tc["cross_validated_r_squared"])
 
     figure, axes = plt.subplots(figsize=(TEXT_WIDTH, FIGURE_HEIGHT))
-    axes.axhspan(1 / CLOSE_FACTOR, CLOSE_FACTOR, facecolor=BAND_COLOR, edgecolor=BAND_EDGE_COLOR, linewidth=0.5)
+    axes.axhspan(1 / BAND_FACTOR, BAND_FACTOR, facecolor=BAND_COLOR, edgecolor=BAND_EDGE_COLOR, linewidth=0.5)
     axes.axvline(1 - MIN_CROSS_VALIDATED_R_SQUARED, color="black", linewidth=0.8, linestyle="--")
     draw_points(axes, with_tc, "fit_error", "error_factor")
 

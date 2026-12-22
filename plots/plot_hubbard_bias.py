@@ -11,11 +11,11 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
 
-from magndata_benchmark.analyze_benchmark import CLOSE_FACTOR
 from plots.material_points import band_handle, class_handles, dashed_line_handle, draw_points, label_handles
 from plots.paper_style import (
     BAND_COLOR,
     BAND_EDGE_COLOR,
+    BAND_FACTOR,
     FONT_SIZE,
     TEXT_WIDTH,
     formula_label,
@@ -32,7 +32,7 @@ def draw_group(axes: Axes, materials: pd.DataFrame, title: str) -> None:
     """Draw the Tc ratio of `materials` in rising order, with its median, under `title`."""
     by_ratio = materials.sort_values("tc_ratio", ignore_index=True)
     by_ratio["rank"] = by_ratio.index
-    axes.axhspan(1 / CLOSE_FACTOR, CLOSE_FACTOR, facecolor=BAND_COLOR, edgecolor=BAND_EDGE_COLOR, linewidth=0.5)
+    axes.axhspan(1 / BAND_FACTOR, BAND_FACTOR, facecolor=BAND_COLOR, edgecolor=BAND_EDGE_COLOR, linewidth=0.5)
     axes.axhline(1, color="black", linewidth=0.5)
     axes.axhline(float(np.median(by_ratio["tc_ratio"])), color="black", linewidth=1, linestyle="--")
     draw_points(axes, by_ratio, "rank", "tc_ratio")

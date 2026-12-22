@@ -30,7 +30,8 @@ Read in this order:
    loop (shell loop, dropped-J guard, Monte Carlo confirmation).
 2. [notes/exchange_workflow_design.md](../notes/exchange_workflow_design.md): the
    original design (2026-12-02). Its accuracy targets are relative errors; the
-   analysis now measures errors as factors (close = within a factor 1.5).
+   analysis now scores ln(Tc / Tc_exp) by its mean, mean absolute value and standard
+   deviation, each reported as a factor exp(·).
 3. The other notes are background on single questions (energy units, the mixed-size
    supercell bug, shell checks).
 
