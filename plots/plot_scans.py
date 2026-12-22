@@ -22,7 +22,7 @@ from pymatgen.analysis.magnetism.heisenberg import HeisenbergModel
 from pymatgen.io.vampire import VampireOutput
 
 from exchange import PROJECT
-from magndata_benchmark.analyze_benchmark import load_exchange_document, run_flows
+from magndata_benchmark.analyze_benchmark import find_flows_of_runs, load_exchange_document
 from magndata_benchmark.magndata_mcif import (
     SHELL_LOOP_RUN,
     label_of_flow,
@@ -90,7 +90,7 @@ def main() -> None:
     output_directory.mkdir(parents=True, exist_ok=True)
 
     controller = JobController.from_project_name(PROJECT)
-    for flow in run_flows(controller, SHELL_LOOP_RUN):
+    for flow in find_flows_of_runs(controller, [SHELL_LOOP_RUN]):
         mcif_path = mcif_path_of_label(label_of_flow(flow.name))
         document = load_exchange_document(controller, flow)
         if document is None or document.vampire_output is None:

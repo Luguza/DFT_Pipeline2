@@ -1,10 +1,10 @@
-"""Diagnose, filter and calibrate the Tc of every MAGNDATA material submitted in the shell-loop run.
+"""Diagnose, filter and calibrate the Tc of every submitted MAGNDATA material.
 
 Reads each flow's ExchangeDocument, with its VAMPIRE scan, and job states from the
 database, so changing a rule or a threshold needs no new DFT. Writes one row per
 material and the comparison of the calibrations.
 
-Usage, from the repo root: python -m magndata_benchmark.analyze_benchmark <output dir>
+Usage, from the repo root: python -m magndata_benchmark.analyze_benchmark <output dir> [--runs <run> ...]
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 from jobflow_remote import JobController
 from jobflow_remote.jobs.data import FlowInfo
-from jobflow_remote.jobs.state import JobState
+from jobflow_remote.jobs.state import FlowState, JobState
 from monty.json import MontyDecoder
 from pymatgen.analysis.magnetism.analyzer import CollinearMagneticStructureAnalyzer
 from pymatgen.analysis.magnetism.heisenberg import HeisenbergModel
@@ -31,6 +31,7 @@ from atomate2.common.schemas.exchange import ExchangeDocument, StopReason
 from exchange import PROJECT
 from magndata_benchmark.magndata_mcif import (
     FLOW_NAME_PREFIX,
+    HUBBARD_RUN,
     NUCLEAR_SYMPREC,
     SHELL_LOOP_RUN,
     flow_name,
@@ -47,9 +48,10 @@ EXCHANGE_DOCUMENT_JOB = "build exchange doc"
 # the second job's output is the geometry the exchange loop uses.
 RELAXATION_START_JOB = "relax 1"
 RELAXATION_END_JOB = "relax 2"
-# A static of the exchange loop is named e.g. "static 2/6 (round 1)".
+# A static of the exchange loop is named e.g. "static 2 of 6 round 1 MnO", before 2026-12-21 "static 2/6 (round 1)".
 STATIC_JOB_PREFIX = "static"
-ROUND_LABEL = "(round "
+ROUND_LABEL = "round "
+IN_PROGRESS_STATES = (FlowState.WAITING, FlowState.READY, FlowState.RUNNING)
 # Job fields to load beyond jobflow-remote's default, so JobInfo.run_time is set.
 RUN_TIME_FIELDS = ["start_time", "end_time"]
 
@@ -117,6 +119,7 @@ class MaterialDiagnostics:
     experimental_tc: float  # K
     input_space_group: int
     found_magndata_ordering: bool | None  # None without an exchange document
+    has_hubbard_u: bool | None  # None without a completed static
     failed_statics: int
     core_hours: float
     relaxation: RelaxationDiagnostics | None  # None without a completed relaxation
@@ -142,13 +145,26 @@ def find_flow(controller: JobController, mcif_path: Path, run: str) -> FlowInfo:
     return flows[0]
 
 
-def run_flows(controller: JobController, run: str) -> list[FlowInfo]:
-    """Return the newest exchange flow of each material submitted in `run`, with its jobs' info, by label."""
-    oldest_first = controller.get_flows_info(
-        name=f"{FLOW_NAME_PREFIX} * {run} (*", with_jobs_info=RUN_TIME_FIELDS, sort=[("updated_on", 1)]
-    )
-    newest_by_label = {label_of_flow(flow.name): flow for flow in oldest_first}
-    return [newest_by_label[label] for label in sorted(newest_by_label)]
+def find_flows_of_runs(controller: JobController, runs: list[str]) -> list[FlowInfo]:
+    """Return one exchange flow per material, by label: the newest of the last of `runs` that has the material.
+
+    A flow still in progress replaces no flow of an earlier run.
+    """
+    flow_by_label: dict[str, FlowInfo] = {}
+    for run in runs:
+        oldest_first = controller.get_flows_info(
+            name=f"{FLOW_NAME_PREFIX} * {run} (*", with_jobs_info=RUN_TIME_FIELDS, sort=[("updated_on", 1)]
+        )
+        for flow in oldest_first:
+            label = label_of_flow(flow.name)
+            if label not in flow_by_label or flow.state not in IN_PROGRESS_STATES:
+                flow_by_label[label] = flow
+    return [flow_by_label[label] for label in sorted(flow_by_label)]
+
+
+def job_index(flow: FlowInfo, name: str) -> int | None:
+    """Return the index of the job of `flow` whose name starts with `name`; newer names end in the material."""
+    return next((index for index, job_name in enumerate(flow.job_names) if job_name.startswith(name)), None)
 
 
 def load_exchange_document(controller: JobController, flow: FlowInfo) -> ExchangeDocument | None:
@@ -156,8 +172,8 @@ def load_exchange_document(controller: JobController, flow: FlowInfo) -> Exchang
 
     Unvalidated, so documents of earlier schema versions load too.
     """
-    index = flow.job_names.index(EXCHANGE_DOCUMENT_JOB)
-    if flow.job_states[index] != JobState.COMPLETED:
+    index = job_index(flow, EXCHANGE_DOCUMENT_JOB)
+    if index is None or flow.job_states[index] != JobState.COMPLETED:
         return None
     output = controller.get_job_output(db_id=flow.db_ids[index], load=True)
     # Without its class tag, the decoder decodes the fields but does not validate the document.
@@ -190,6 +206,7 @@ def diagnose(controller: JobController, flow: FlowInfo) -> MaterialDiagnostics:
                 lowest_ordering(document.heisenberg_model), threshold_nonmag=NONMAGNETIC_MOMENT_THRESHOLD
             ).matches_ordering(magndata)
         ),
+        has_hubbard_u=has_hubbard_u(controller, flow),
         failed_statics=count_failed_round_statics(flow),
         core_hours=core_hours(controller, flow),
         relaxation=diagnose_relaxation(controller, flow),
@@ -199,10 +216,8 @@ def diagnose(controller: JobController, flow: FlowInfo) -> MaterialDiagnostics:
 
 def diagnose_relaxation(controller: JobController, flow: FlowInfo) -> RelaxationDiagnostics | None:
     """Return the band gap and moments of the ferromagnetic relaxation of `flow`, or None if it has none that completed."""
-    if RELAXATION_END_JOB not in flow.job_names:
-        return None
-    end_index = flow.job_names.index(RELAXATION_END_JOB)
-    if flow.job_states[end_index] != JobState.COMPLETED:
+    end_index = job_index(flow, RELAXATION_END_JOB)
+    if end_index is None or flow.job_states[end_index] != JobState.COMPLETED:
         return None
     relaxed = OutputDoc.model_validate(controller.get_job_output(db_id=flow.db_ids[end_index], load=True)["output"])
     if relaxed.structure is None or relaxed.bandgap is None:
@@ -217,7 +232,8 @@ def diagnose_relaxation(controller: JobController, flow: FlowInfo) -> Relaxation
 
 def relaxation_start(controller: JobController, flow: FlowInfo) -> Structure:
     """Return the input of the first relaxation of `flow`: its structure with the ferromagnetic start moments."""
-    job_doc = controller.get_job_doc(db_id=flow.db_ids[flow.job_names.index(RELAXATION_START_JOB)])
+    start_index = job_index(flow, RELAXATION_START_JOB)
+    job_doc = None if start_index is None else controller.get_job_doc(db_id=flow.db_ids[start_index])
     if job_doc is None:
         raise ValueError(f"The first relaxation of {flow.name} has no job document.")
     started: Structure = MontyDecoder().process_decoded(job_doc.job.function_args[0])
@@ -244,6 +260,14 @@ def diagnose_exchange(document: ExchangeDocument) -> ExchangeDiagnostics:
         monte_carlo_tc=document.critical_temperature,
         mean_field_tc=model.mean_field_critical_temperature,
     )
+
+
+def has_hubbard_u(controller: JobController, flow: FlowInfo) -> bool | None:
+    """Return whether the statics of `flow` ran with a Hubbard U, or None if none completed."""
+    for name, state, db_id in zip(flow.job_names, flow.job_states, flow.db_ids, strict=True):
+        if name.startswith(STATIC_JOB_PREFIX) and state == JobState.COMPLETED:
+            return controller.get_job_output(db_id=db_id, load=True)["input"]["is_hubbard"]
+    return None
 
 
 def count_failed_round_statics(flow: FlowInfo) -> int:
@@ -380,11 +404,16 @@ def main() -> None:
     """Diagnose every flow, filter and calibrate, and write the report."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output_directory", type=Path, help="Folder for the table and the comparison.")
-    output_directory: Path = parser.parse_args().output_directory
+    parser.add_argument(
+        "--runs", nargs="+", default=[SHELL_LOOP_RUN],
+        help=f"Runs to read, e.g. '{SHELL_LOOP_RUN}' '{HUBBARD_RUN}'. A later run replaces an earlier one's material.",
+    )
+    arguments = parser.parse_args()
+    output_directory: Path = arguments.output_directory
     output_directory.mkdir(parents=True, exist_ok=True)
 
     controller = JobController.from_project_name(PROJECT)
-    rows = [diagnose(controller, flow) for flow in run_flows(controller, SHELL_LOOP_RUN)]
+    rows = [diagnose(controller, flow) for flow in find_flows_of_runs(controller, arguments.runs)]
     kept = [row for row in rows if not failed_rules(row)]
 
     comparison = compare_calibrations(kept)

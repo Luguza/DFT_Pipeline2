@@ -25,8 +25,8 @@ Run both scripts from the repo root on justus2, where the jobflow-remote databas
    python -m magndata_benchmark.submit_benchmark [<label> ...]
    ```
 
-   Each flow starts from the relaxed parent cell of the earlier `relaxed` run, so it
-   does not repeat the relaxation.
+   Each flow relaxes the material first. Only the first materials start from the relaxed
+   parent cell of the earlier `relaxed` run instead.
 
 2. When the flows have finished, analyse them:
 
@@ -34,6 +34,8 @@ Run both scripts from the repo root on justus2, where the jobflow-remote databas
    python -m magndata_benchmark.analyze_benchmark <output dir>
    ```
 
+   It reads the `shell loop` run. To take the runs with a Hubbard U where they exist, add
+   `--runs "shell loop" "hubbard u"`: a later run replaces an earlier one's material once its flow has finished.
    The analysis only reads from the database. You can change a rule or a threshold
    and rerun it without new DFT.
 
