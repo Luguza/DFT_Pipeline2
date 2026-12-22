@@ -1,6 +1,6 @@
 # Project status: Tc labels from DFT exchange
 
-As of 2026-12-17. Update this note when an avenue closes or a new one opens.
+As of 2026-12-22. Update this note when an avenue closes or a new one opens.
 
 ## Big picture
 
@@ -42,6 +42,31 @@ pymatgen `a197296f`, pymatgen-core `76b52d2f`). It covers 25 anion compounds and
 intermetallics are in, although the loop has not converged on a metal yet: the run
 measures what they cost. Expected cost: ~5,000 core-hours at the last benchmark's mean.
 
+Result of the 40-material run (analysed 2026-12-20, `results/benchmark_2026-12-20/`):
+31 materials have an experimental Tc. With U (anion compounds) the uncalibrated Monte
+Carlo Tc comes out too low (median ratio 0.70, 1.06 with (S+1)/S); without U
+(intermetallics) too high (median 1.45). The errors come mainly from the DFT
+(moments, ground state, U), not from the fit: CV R² is high for the insulators.
+
+**Hubbard U test run** (`magndata <label> hubbard u`, U from the Materials Project oxide
+values for every metal, `submit_hubbard_test.py`): anion compounds that had run without
+U. MnS 269 → 66 K (exp. 152), MnPS3 223 → 77 K (exp. 78), MnPSe3 235 → 57 K (exp. 74):
+moments ~4.5 µB, gaps open, CV R² ≥ 0.995, ~400 instead of 1,060 core-hours. CoPS3
+failed: Co in mixed spin states, fewer than 2 stable orderings, and atomate2 stops with
+a `ValueError` instead of a clean stop (bug, not fixed). FeCuS2, Cr2S3, CrN and RbCoBr3
+were submitted on 2026-12-21 and are still queued. `analyze_benchmark --runs "shell loop"
+"hubbard u"` takes the U run for a material once its flow has finished.
+
+**Where the Tc error comes from** (2026-12-22, `results/j_literature_2026-12-22/`, thesis
+section "Exchange constants against neutron data"): 10 benchmark materials have neutron
+J's in Alaei et al., Sci. Data 12, 1832 (2025), with the classical Monte Carlo Tc of these
+J's. Tc_DFT/Tc_exp splits into (Tc_DFT/Tc_neutron-J) × (Tc_neutron-J/Tc_exp). The Monte
+Carlo part is near constant: median 0.70, and 0.99 with (S+1)/S (log spread 0.07). The J
+part carries the scatter: median 0.86 with U (log spread 0.23, 0.63–1.26), factor 2–4.5
+without U. So the next round should improve the J's (U, weaker shells), not the Monte
+Carlo. The neutron-J Tc's come from the dataset's code; our VAMPIRE matches them only on
+MnO and NiO so far.
+
 ## Lessons from closed avenues
 
 - Mixed-size supercells gave wrong J's in `HeisenbergMapper` (pymatgen #4667, fixed by
@@ -74,12 +99,25 @@ MAGNDATA's. A wrong ground state gives a wrong label whatever the fit. Candidate
 causes: the U values, an ordering the enumeration misses, or the wrong relaxation
 basin. Not investigated.
 
+**Moment stability as a filter (undecided).** Dropping a material when more than 10 %
+of its orderings are unstable would hit 2 of 17 materials with a gap but 14 of 24
+metals, and cut the labels from 20 to 14 with a worse median error (×1.51 → ×1.76).
+
+**(S+1)/S correction.** Wanted in principle; not yet fixed in the analysis instead of
+chosen by the calibration. S = round(|m|)/2 rounds 4.5 µB down (Fe2O3 gets S = 2).
+The neutron-J comparison supports fixing it: with exact J's, (S+1)/S brings classical
+Monte Carlo to experiment within a log spread of 0.07.
+
 **A filter without MAGNDATA.** Production has no reference ordering, so the filter may
 use only the workflow's output: stable statics per parameter, CV R² ≥ 0.9, a moment of
 at least 1 µB, and the model's ground state matching the DFT's lowest ordering. Not
 checked on the benchmark.
 
 ## Next
+
+Method: the 44 materials so far are the development set. Freeze the rules and the
+calibration on them (nested cross-validation to choose the calibration), then score
+once on a new random test set.
 
 1. Restructure, with no change in results (decided 2026-12-10): the exchange matrix is
    the design matrix, so pymatgen should build it in one function, used by the fit,
