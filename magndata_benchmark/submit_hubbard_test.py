@@ -1,4 +1,4 @@
-"""Submit the exchange flow of benchmark materials with a Hubbard U, to compare with their run without one.
+"""Submit the exchange flow of benchmark materials with the Materials Project U, to compare with their run without one.
 
 The Materials Project input set gives no U to compounds without oxygen or fluorine. The
 flow is that of the shell-loop run, relaxation first, so only the U differs.

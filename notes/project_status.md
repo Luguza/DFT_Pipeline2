@@ -1,6 +1,6 @@
 # Project status: Tc labels from DFT exchange
 
-As of 2026-12-22. Update this note when an avenue closes or a new one opens.
+As of 2026-12-28. Update this note when an avenue closes or a new one opens.
 
 ## Big picture
 
@@ -90,11 +90,24 @@ MnO and NiO so far.
 - (S+1)/S is always applied before the calibration (decided 2026-12-22), no longer chosen
   by it: with exact J's it brings classical Monte Carlo to experiment within a log spread
   of 0.07. S = round(|m|)/2 rounds 4.5 µB down (Fe2O3 gets S = 2).
+- Metals are out of scope (decided 2026-12-28): labels only for magnetic insulators. Energy
+  mapping is accurate only for insulating states with well-defined local moments (Zhang
+  2021, Xiang 2013). Mn2As and FeSn did not converge in the loop either. Metals would need
+  another method, e.g. Liechtenstein exchange constants.
 
 ## Open avenues
 
-**Metals (Mn2As, FeSn).** The loop does not converge on them: unstable statics and a
-dropped J (Mn2As), poor CV R² (FeSn). Left out of the shell-loop run as too expensive.
+**The Hubbard U.** Since 2026-12-28 [exchange.py](../exchange.py) gives V to Cu one U each,
+whatever the anion: U − J from linear response (Moore 2024, Table V, oxides), fixed before
+any new Tc is seen. The Materials Project values used before were fitted to oxide reaction
+energies (Jain 2011), and by default only oxides and fluorides got them. The run
+`magndata <label> linear-response U` relaxes every material again, so old and new U never
+mix. Not submitted yet; every result above used the old values.
+
+**Which materials are insulators.** Every material is treated alike. The analysis gives no
+label if the lowest ordering, or any other fitted one, has no band gap. The second rule is
+stricter than needed: the loop could leave metallic orderings out of the fit instead. DFT+U
+may open a gap in a real metal; the benchmark must show how often.
 
 **Commensurate k-point meshes.** The loop uses the parent mesh as VASP generating
 vectors (atomate2 #1528 review point). Needs pymatgen-core #344 (ISMEAR −5 fix; on the
@@ -130,8 +143,8 @@ once on a new random test set.
    count. Check against the shell-loop run's Tc and statics.
 2. Explain the wrong ground states.
 3. Check the MAGNDATA-free filter on the benchmark.
-4. Run 30–50 MAGNDATA materials with known Tc (running since 2026-12-17, 40 materials). Report the labelled share (insulators
-   and intermetallics apart), mean error factor and geometric standard deviation of the labels and the
+4. Run 30–50 MAGNDATA materials with known Tc (running since 2026-12-17, 40 materials). Report the labelled share
+   of the insulators, mean error factor and geometric standard deviation of the labels and the
    core-hours per material. Share and cost decide whether a large dataset fits the
    compute budget.
 5. Alongside: merge the upstream pieces (atomate2 #1528, pymatgen #4786, the cutoff in

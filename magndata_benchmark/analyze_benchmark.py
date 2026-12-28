@@ -32,9 +32,9 @@ from exchange import PROJECT
 from magndata_benchmark.magndata_mcif import (
     FLOW_NAME_PREFIX,
     HUBBARD_RUN,
+    LINEAR_RESPONSE_U_RUN,
     NUCLEAR_SYMPREC,
     SHELL_LOOP_RUN,
-    flow_name,
     label_of_flow,
     mcif_path_of_label,
     nuclear_structure,
@@ -59,6 +59,8 @@ SECONDS_PER_HOUR = 3600.0
 # Induced moments on non-magnetic species (e.g. Sn in FeSn) below this are ignored when
 # the DFT's lowest ordering is compared with MAGNDATA's.
 NONMAGNETIC_MOMENT_THRESHOLD = 0.2  # muB
+# A static and a fitted ordering are the same calculation if their total energies agree this well.
+SAME_ENERGY_TOLERANCE = 1e-6  # eV
 
 # Filter start values, tuned on the benchmark.
 MIN_STATICS_PER_PARAMETER = 2
@@ -88,6 +90,8 @@ class ExchangeDiagnostics:
     stable_statics: int  # those whose moments stay near the lowest ordering's
     shells: int
     fitted_parameters: int  # E0 and the J's
+    ground_state_band_gap: float  # eV, of the DFT's lowest ordering
+    metallic_orderings: int  # fitted orderings without a band gap
     cross_validated_r_squared: float
     scanned: bool
     model_ground_state_matches_dft: bool
@@ -137,15 +141,6 @@ class ErrorStatistics:
 
 
 # --- Loading -------------------------------------------------------------------------
-
-
-def find_flow(controller: JobController, mcif_path: Path, run: str) -> FlowInfo:
-    """Return the newest exchange flow of `mcif_path` in `run`, with its jobs' info."""
-    name = flow_name(mcif_path, run)
-    flows = controller.get_flows_info(name=f"{name} (*", with_jobs_info=RUN_TIME_FIELDS, sort=[("updated_on", -1)])
-    if not flows:
-        raise ValueError(f"No flow named {name!r}; submit it first.")
-    return flows[0]
 
 
 def find_flows_of_runs(controller: JobController, runs: list[str]) -> list[FlowInfo]:
@@ -213,7 +208,11 @@ def diagnose(controller: JobController, flow: FlowInfo) -> MaterialDiagnostics:
         failed_statics=count_failed_round_statics(flow),
         core_hours=core_hours(controller, flow),
         relaxation=diagnose_relaxation(controller, flow),
-        exchange=None if document is None else diagnose_exchange(document),
+        exchange=(
+            None
+            if document is None
+            else diagnose_exchange(document, fitted_band_gaps(controller, flow, document.heisenberg_model))
+        ),
     )
 
 
@@ -243,8 +242,26 @@ def relaxation_start(controller: JobController, flow: FlowInfo) -> Structure:
     return started
 
 
-def diagnose_exchange(document: ExchangeDocument) -> ExchangeDiagnostics:
-    """Return the diagnostics of the loop in `document`, of its model and of the model's scan."""
+def fitted_band_gaps(controller: JobController, flow: FlowInfo, model: HeisenbergModel) -> np.ndarray:
+    """Return the band gap of each ordering `model` was fitted to, in eV, from its static in `flow`."""
+    statics = [
+        OutputDoc.model_validate(controller.get_job_output(db_id=db_id, load=True)["output"])
+        for db_id, name, state in zip(flow.db_ids, flow.job_names, flow.job_states, strict=True)
+        if is_round_static(name) and state == JobState.COMPLETED
+    ]
+    band_gaps = []
+    for energy in model.energies:
+        static = next(
+            (s for s in statics if s.energy is not None and abs(s.energy - energy) < SAME_ENERGY_TOLERANCE), None
+        )
+        if static is None or static.bandgap is None:
+            raise ValueError(f"No static of {flow.name} gives the band gap of the ordering at {energy} eV.")
+        band_gaps.append(static.bandgap)
+    return np.array(band_gaps)
+
+
+def diagnose_exchange(document: ExchangeDocument, band_gaps: np.ndarray) -> ExchangeDiagnostics:
+    """Return the diagnostics of the loop in `document`, of its model's scan and of its orderings' `band_gaps`."""
     model = document.heisenberg_model
     scan = document.vampire_output
     return ExchangeDiagnostics(
@@ -256,6 +273,8 @@ def diagnose_exchange(document: ExchangeDocument) -> ExchangeDiagnostics:
         stable_statics=len(model.structures),
         shells=document.shells,
         fitted_parameters=len(model.ex_params),
+        ground_state_band_gap=float(band_gaps[np.argmin(model.energies_per_magnetic_ion)]),
+        metallic_orderings=int(np.sum(band_gaps == 0)),
         cross_validated_r_squared=model.cross_validated_r_squared,
         scanned=scan is not None,
         model_ground_state_matches_dft=scan is not None and model_ground_state_matches_dft(scan),
@@ -273,10 +292,15 @@ def has_hubbard_u(controller: JobController, flow: FlowInfo) -> bool | None:
     return None
 
 
+def is_round_static(job_name: str) -> bool:
+    """Return whether `job_name` names a static of the exchange loop."""
+    return job_name.startswith(STATIC_JOB_PREFIX) and ROUND_LABEL in job_name
+
+
 def count_failed_round_statics(flow: FlowInfo) -> int:
     """Return how many statics of the exchange loop of `flow` failed."""
     return sum(
-        name.startswith(STATIC_JOB_PREFIX) and ROUND_LABEL in name and state == JobState.FAILED
+        is_round_static(name) and state == JobState.FAILED
         for name, state in zip(flow.job_names, flow.job_states, strict=True)
     )
 
@@ -326,6 +350,9 @@ def failed_rules(row: MaterialDiagnostics) -> list[str]:
         return ["no exchange fit"]
     rules = {
         "space group changed": row.input_space_group != exchange.parent_space_group,
+        "metallic": exchange.ground_state_band_gap == 0,
+        # The J's, and so the Tc, include these orderings; without them the model needs a new fit and scan.
+        "metallic ordering fitted": exchange.ground_state_band_gap > 0 and exchange.metallic_orderings > 0,
         "moment too small": exchange.mean_moment < MIN_GROUND_STATE_MOMENT,
         "too few statics": exchange.stable_statics < MIN_STATICS_PER_PARAMETER * exchange.fitted_parameters,
         "fit poor": exchange.cross_validated_r_squared < MIN_CROSS_VALIDATED_R_SQUARED,
@@ -392,7 +419,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output_directory", type=Path, help="Folder for the table and the calibration.")
     parser.add_argument(
-        "--runs", nargs="+", default=[SHELL_LOOP_RUN],
+        "--runs", nargs="+", default=[LINEAR_RESPONSE_U_RUN],
         help=f"Runs to read, e.g. '{SHELL_LOOP_RUN}' '{HUBBARD_RUN}'. A later run replaces an earlier one's material.",
     )
     arguments = parser.parse_args()

@@ -18,15 +18,15 @@ were submitted, so a material left out of a run is not in its analysis.
 
 Run both scripts from the repo root on justus2, where the jobflow-remote database is.
 
-1. Submit one shell-loop flow per material, named `magndata <label> shell loop`.
+1. Submit one flow per material, named `magndata <label> linear-response U`.
    Leave out the labels to submit every material:
 
    ```bash
    python -m magndata_benchmark.submit_benchmark [<label> ...]
    ```
 
-   Each flow relaxes the material first. Only the first materials start from the relaxed
-   parent cell of the earlier `relaxed` run instead.
+   Each flow relaxes the material first, with the same U as its statics: one value per
+   magnetic 3d element, whatever the anion (`HUBBARD_U` in [exchange.py](../exchange.py)).
 
 2. When the flows have finished, analyse them:
 
@@ -34,8 +34,9 @@ Run both scripts from the repo root on justus2, where the jobflow-remote databas
    python -m magndata_benchmark.analyze_benchmark <output dir>
    ```
 
-   It reads the `shell loop` run. To take the runs with a Hubbard U where they exist, add
-   `--runs "shell loop" "hubbard u"`: a later run replaces an earlier one's material once its flow has finished.
+   It reads the `linear-response U` run. To read the older runs with the Materials Project
+   U, add `--runs "shell loop" "hubbard u"`: a later run replaces an earlier one's material
+   once its flow has finished.
    The analysis only reads from the database. You can change a rule or a threshold
    and rerun it without new DFT.
 
@@ -48,6 +49,9 @@ Then it does three things.
 **Filter.** A material gives no label if it fails any of these rules:
 
 - the relaxed parent has a different space group from the MAGNDATA structure;
+- the DFT's lowest ordering has no band gap: the Heisenberg model needs fixed local
+  moments, so labels are limited to magnetic insulators;
+- another ordering in the fit has no band gap;
 - the mean moment is below 1 muB, so the magnetism is itinerant;
 - it has fewer than 2 stable statics per fitted parameter;
 - its cross-validated R² is below 0.9;

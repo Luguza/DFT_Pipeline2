@@ -36,6 +36,9 @@ WORKER_BY_JOB_NAME = {
 # More and slower SCF steps, so the statics of frustrated orderings converge.
 SCF_SETTINGS: dict[str, object] = {"NELM": 300, "ALGO": "Normal"}
 D_ORBITAL = 2  # VASP's LDAUL
+# U - J of every magnetic 3d element, whatever the anion: mean linear-response values of
+# Moore et al., Phys. Rev. Materials 8, 014409 (2024), Table V.
+HUBBARD_U = {"V": 3.52, "Cr": 2.30, "Mn": 4.05, "Fe": 4.38, "Co": 4.60, "Ni": 5.17, "Cu": 6.41}  # eV
 # A third of VAMPIRE's default steps: on MnF2, NiO, Cr2O3 and Fe2O3 the Tc moved at most 3 %.
 # The scan ends at 1.25 times the model's mean-field Tc (VampireMaker's default).
 VAMPIRE_STEPS = MonteCarloSettings(equilibration_steps=5000, averaging_steps=10000)
@@ -58,12 +61,9 @@ def relax_maker(scf_settings: dict[str, object]) -> DoubleRelaxMaker:
     )
 
 
-def exchange_maker(name: str, relax: bool, u_by_metal: dict[str, float] | None = None) -> ExchangeMaker:
-    """Return the maker of the exchange flow named `name`, relaxing first if `relax`.
-
-    `u_by_metal` replaces the Materials Project U values, which exist for oxides and fluorides only.
-    """
-    scf_settings = SCF_SETTINGS if u_by_metal is None else {**SCF_SETTINGS, **hubbard_settings(u_by_metal)}
+def exchange_maker(name: str, relax: bool, u_by_metal: dict[str, float] = HUBBARD_U) -> ExchangeMaker:
+    """Return the maker of the exchange flow named `name`, relaxing first if `relax`, with `u_by_metal` in eV."""
+    scf_settings = {**SCF_SETTINGS, **hubbard_settings(u_by_metal)}
     return ExchangeMaker(
         name=name,
         # Tight EDIFF: the J's come from energy differences of a few meV per ion.
@@ -89,7 +89,7 @@ def assign_workers(flow: Flow) -> None:
 
 
 def submit_structure(
-    structure: Structure, name: str, relax: bool = True, u_by_metal: dict[str, float] | None = None
+    structure: Structure, name: str, relax: bool = True, u_by_metal: dict[str, float] = HUBBARD_U
 ) -> None:
     """Submit the exchange flow of `structure`; the other arguments are those of `exchange_maker`."""
     # The flow sets its own moments: ferromagnetic for the relaxation, enumerated for the loop.

@@ -1,8 +1,6 @@
-"""Submit the shell-loop exchange flow of .mcif files in mcif/.
+"""Submit the exchange flow of .mcif files in mcif/, relaxation first.
 
-A material relaxed in the benchmark run starts the loop from that relaxed parent, so the
-loop repeats no relaxation. A material new to mcif/ gets the full flow, relaxation
-first. A material whose shell-loop flow already exists is skipped.
+A material that already has a flow in this run is skipped.
 
 Usage, from the repo root: python -m magndata_benchmark.submit_benchmark [<label> ...]
 With no label, every .mcif in mcif/ is submitted.
@@ -16,10 +14,8 @@ from pathlib import Path
 from jobflow_remote import JobController
 
 from exchange import PROJECT, submit_structure
-from magndata_benchmark.analyze_benchmark import find_flow, load_exchange_document
 from magndata_benchmark.magndata_mcif import (
-    BENCHMARK_RUN,
-    SHELL_LOOP_RUN,
+    LINEAR_RESPONSE_U_RUN,
     flow_name,
     mcif_paths,
     nuclear_structure,
@@ -33,25 +29,17 @@ def has_flow(controller: JobController, mcif_path: Path, run: str) -> bool:
 
 
 def submit(controller: JobController, mcif_path: Path) -> None:
-    """Submit the shell-loop flow of `mcif_path`: on its relaxed parent if it has one, else relaxing first."""
-    name = flow_name(mcif_path, SHELL_LOOP_RUN)
-    if has_flow(controller, mcif_path, SHELL_LOOP_RUN):
+    """Submit the exchange flow of `mcif_path`, relaxation first, unless it has one."""
+    name = flow_name(mcif_path, LINEAR_RESPONSE_U_RUN)
+    if has_flow(controller, mcif_path, LINEAR_RESPONSE_U_RUN):
         print(f"{name}: already submitted, skipped", flush=True)
         return
-    if not has_flow(controller, mcif_path, BENCHMARK_RUN):
-        submit_structure(nuclear_structure(read_magnetic_structure(mcif_path)), name=name)
-        print(f"submitted {name}, relaxing first", flush=True)
-        return
-    document = load_exchange_document(controller, find_flow(controller, mcif_path, BENCHMARK_RUN))
-    if document is None:
-        print(f"{mcif_path.stem}: benchmark run has no relaxed parent, skipped", flush=True)
-        return
-    submit_structure(document.parent_structure, name=name, relax=False)
-    print(f"submitted {name} on the relaxed parent", flush=True)
+    submit_structure(nuclear_structure(read_magnetic_structure(mcif_path)), name=name)
+    print(f"submitted {name}", flush=True)
 
 
 def main() -> None:
-    """Submit one shell-loop flow per chosen .mcif in mcif/."""
+    """Submit one exchange flow per chosen .mcif in mcif/."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("labels", nargs="*", help="MAGNDATA labels, e.g. 0.15.")
     labels = set(parser.parse_args().labels)

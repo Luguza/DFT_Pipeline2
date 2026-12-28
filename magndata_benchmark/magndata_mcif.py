@@ -15,13 +15,12 @@ MCIF_DIRECTORY = Path(__file__).resolve().parent / "mcif"
 NUCLEAR_SYMPREC = 0.1  # Angstrom
 # Each flow is named "<prefix> <MAGNDATA label> <run>", so the analysis finds it by name.
 FLOW_NAME_PREFIX = "magndata"
-# The benchmark run with the ferromagnetic relaxation before the exchange loop; the first
-# run, with the ground-state search, has no run in its flow names.
-BENCHMARK_RUN = "relaxed"
-# The run of the shell loop, on the relaxed parents of BENCHMARK_RUN.
+# The first run of the shell loop, with the Materials Project U: oxides and fluorides only.
 SHELL_LOOP_RUN = "shell loop"
-# The run that puts a U on materials the Materials Project input set runs without one.
+# The run that puts the Materials Project U on the materials SHELL_LOOP_RUN ran without one.
 HUBBARD_RUN = "hubbard u"
+# The run with one linear-response U per magnetic 3d element, also in the relaxation.
+LINEAR_RESPONSE_U_RUN = "linear-response U"
 # The leading number of e.g. `_transition_temperature 225(2)`; the uncertainty is dropped.
 TRANSITION_TEMPERATURE_PATTERN = re.compile(r"_transition_temperature\s+['\"]?([0-9.]+)")
 
@@ -56,7 +55,7 @@ def transition_temperature(mcif_path: Path) -> float:
     return float(match.group(1))
 
 
-def flow_name(mcif_path: Path, run: str = BENCHMARK_RUN) -> str:
+def flow_name(mcif_path: Path, run: str) -> str:
     """Return the name of the exchange flow of `mcif_path` in `run`, from its MAGNDATA label (the file stem)."""
     return f"{FLOW_NAME_PREFIX} {mcif_path.stem} {run}"
 
