@@ -44,6 +44,11 @@ Run both scripts from the repo root on justus2, where the jobflow-remote databas
    Each flow relaxes the material first, with the same U as its statics: one value per
    magnetic 3d element, whatever the anion (`HUBBARD_U` in [exchange.py](../exchange.py)).
 
+   Add `--no-relax` to compute on the experimental structure instead. These flows are named
+   `magndata <label> linear-response U experimental structure`, so both runs exist side by
+   side. Analyse each into its own folder; the second one with
+   `--runs "linear-response U experimental structure"`.
+
 2. When the flows have finished, analyse them:
 
    ```bash

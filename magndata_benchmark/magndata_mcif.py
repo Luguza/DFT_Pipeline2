@@ -21,6 +21,8 @@ SHELL_LOOP_RUN = "shell loop"
 HUBBARD_RUN = "hubbard u"
 # The run with one linear-response U per magnetic 3d element, also in the relaxation.
 LINEAR_RESPONSE_U_RUN = "linear-response U"
+# The same run on the experimental structures, without relaxation.
+EXPERIMENTAL_STRUCTURE_RUN = "linear-response U experimental structure"
 # The number of e.g. `_transition_temperature 225(2)`; the uncertainty is dropped. No bounds (>293) or ranges (340-440).
 TRANSITION_TEMPERATURE_PATTERN = re.compile(
     r"^_transition_temperature\s+['\"]?([0-9]*\.?[0-9]+)\s*(?:\([^)]*\))?\s*K?\s*['\"]?\s*$", re.MULTILINE
