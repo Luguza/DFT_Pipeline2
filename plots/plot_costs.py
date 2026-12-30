@@ -1,4 +1,4 @@
-"""Plot the core-hours of each drawn benchmark material, most expensive first, by whether it got a Tc label.
+"""Plot the core-hours of each benchmark material, most expensive first, by whether it got a Tc label.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ def caption(by_cost: pd.DataFrame) -> str:
     unlabelled_hours = hours[by_cost["tc_label"].isna()]
     first, second = (formula_label(formula) for formula in by_cost["formula"].iloc[:2])
     return (
-        f"Core-hours of each randomly drawn material, on a logarithmic axis. The {len(unlabelled_hours)} materials "
+        f"Core-hours of each benchmark material, on a logarithmic axis. The {len(unlabelled_hours)} materials "
         f"without a $T_\\mathrm{{c}}$ label used {unlabelled_hours.sum():,.0f} of {hours.sum():,.0f} core-hours, "
         f"{first} and {second} alone {hours.iloc[:2].sum():,.0f}."
     )

@@ -1,8 +1,8 @@
 """Plot the benchmark's computed Tc's against experiment, from the table analyze_benchmark wrote.
 
-The parity figure has one panel per material class. Filled markers are labels, calibrated
-leave-one-out. Open markers are the uncalibrated Tc's of materials the filter removed. Only
-materials off by more than BAND_FACTOR are named.
+In the parity figure, filled markers are labels, calibrated leave-one-out. Open markers are the
+uncalibrated Tc's of materials the filter removed. Only materials off by more than BAND_FACTOR
+are named.
 
 The calibration figure shows the labelled materials before and after the calibration, each
 with the geometric mean ratio to experiment and a band of one geometric standard deviation.
@@ -22,7 +22,6 @@ from matplotlib.transforms import Bbox
 from magndata_benchmark.analyze_benchmark import error_statistics, log_errors
 from plots.material_points import (
     band_handle,
-    class_handles,
     dashed_line_handle,
     draw_points,
     label_handles,
@@ -32,7 +31,6 @@ from plots.paper_style import (
     BAND_COLOR,
     BAND_EDGE_COLOR,
     BAND_FACTOR,
-    CLASS_COLORS,
     FONT_SIZE,
     TEXT_WIDTH,
     save_figure,
@@ -89,29 +87,21 @@ def finish_parity_axes(axes: Axes, limits: np.ndarray) -> None:
     axes.set_xlabel(r"Experimental $T_\mathrm{c}$ (K)")
 
 
-def draw_class(axes: Axes, materials: pd.DataFrame, limits: np.ndarray) -> None:
-    """Draw the computed against the experimental Tc of `materials`, labels filled and removed ones open."""
-    draw_band(axes, limits, ratio=1, factor=BAND_FACTOR)
-    draw_points(axes, materials, "experimental_tc", "computed_tc")
-    finish_parity_axes(axes, limits)
-
-
 def plot_parity(materials: pd.DataFrame, directory: Path) -> None:
-    """Plot the computed against the experimental Tc of `materials`, one panel per class, into `directory`."""
+    """Plot the computed against the experimental Tc of `materials`, into `directory`."""
     computed = computed_tcs(materials)
     temperatures = computed[["experimental_tc", "computed_tc"]].to_numpy()
     limits = np.array([temperatures.min() / AXIS_MARGIN, temperatures.max() * AXIS_MARGIN])
 
-    figure, panels = plt.subplots(1, len(CLASS_COLORS), sharey=True, figsize=(TEXT_WIDTH, FIGURE_HEIGHT))
-    for axes, letter, class_name in zip(panels, "ab", CLASS_COLORS, strict=True):
-        draw_class(axes, computed.loc[computed["material_class"] == class_name], limits)
-        axes.set_title(f"({letter})", loc="left", fontsize=FONT_SIZE)
-    panels[0].set_ylabel(r"Computed $T_\mathrm{c}$ (K)")
+    figure, axes = plt.subplots(figsize=(TEXT_WIDTH, FIGURE_HEIGHT))
+    draw_band(axes, limits, ratio=1, factor=BAND_FACTOR)
+    draw_points(axes, computed, "experimental_tc", "computed_tc")
+    finish_parity_axes(axes, limits)
+    axes.set_ylabel(r"Computed $T_\mathrm{c}$ (K)")
     figure.legend(handles=[*label_handles(), band_handle()], loc="outside upper center", ncols=3)
 
     figure.canvas.draw()  # fixes the layout, so pixel positions are final
-    for axes, class_name in zip(panels, CLASS_COLORS, strict=True):
-        name_outliers(axes, computed.loc[computed["material_class"] == class_name])
+    name_outliers(axes, computed)
     save_figure(figure, directory, FIGURE_NAME, caption(computed))
 
 
@@ -119,10 +109,9 @@ def caption(computed: pd.DataFrame) -> str:
     """Return the figure's caption for the materials `computed`."""
     labelled = computed.loc[computed["tc_label"].notna()]
     statistics = error_statistics(labelled["computed_tc"].to_numpy(), labelled["experimental_tc"].to_numpy())
-    class_a, class_b = CLASS_COLORS
     return (
-        f"Computed against experimental transition temperature of (a) {class_a}s and (b) {class_b}s. Filled markers "
-        "are labels, calibrated leave-one-out; open markers are uncalibrated Monte Carlo temperatures of materials "
+        f"Computed against experimental transition temperature. Filled markers are labels, "
+        "calibrated leave-one-out; open markers are uncalibrated Monte Carlo temperatures of materials "
         f"the filter removed. Materials outside the band are named. The {len(labelled)} labels are off by a factor "
         f"{statistics.mean_error_factor:.2f} on average; the geometric standard deviation of their ratio to "
         f"experiment is {statistics.geometric_standard_deviation:.2f}."
@@ -146,7 +135,6 @@ def plot_calibration(materials: pd.DataFrame, directory: Path) -> None:
         axes.set_title(f"({letter}) {title}", loc="left", fontsize=FONT_SIZE)
     panels[0].set_ylabel(r"Computed $T_\mathrm{c}$ (K)")
     handles = [
-        *class_handles(),
         dashed_line_handle("geometric mean ratio"),
         band_handle("±1 geometric standard deviation"),
     ]

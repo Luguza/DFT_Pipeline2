@@ -13,7 +13,6 @@ from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
 from magndata_benchmark.analyze_benchmark import MIN_CROSS_VALIDATED_R_SQUARED, log_errors
 from plots.material_points import (
     band_handle,
-    class_handles,
     dashed_line_handle,
     draw_points,
     label_handles,
@@ -48,8 +47,8 @@ def plot_fit_quality(materials: pd.DataFrame, directory: Path) -> None:
     axes.set_xlabel(r"Cross-validation error of the Heisenberg fit, $1 - R^2_\mathrm{CV}$")
     axes.set_ylabel(r"Error factor of uncalibrated $T_\mathrm{c}$")
     limit = dashed_line_handle(rf"filter limit, $R^2_\mathrm{{CV}}$ = {MIN_CROSS_VALIDATED_R_SQUARED}")
-    handles = [*class_handles(), *label_handles(), band_handle(), limit]
-    figure.legend(handles=handles, loc="outside upper center", ncols=3)
+    handles = [*label_handles(), band_handle(), limit]
+    figure.legend(handles=handles, loc="outside upper center", ncols=len(handles))
 
     figure.canvas.draw()  # fixes the layout, so pixel positions are final
     large_errors = with_tc.loc[with_tc["error_factor"] > NAMED_ERROR_FACTOR].sort_values("error_factor")

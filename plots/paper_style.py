@@ -11,8 +11,6 @@ import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 from pymatgen.core import Composition
 
-from magndata_benchmark.select_benchmark import ANION_COMPOUND, INTERMETALLIC
-
 # Figures are drawn at their printed size, so a font size here is the size on the page.
 TEXT_WIDTH = 5.5  # inches, NeurIPS; also fits the thesis (5.9)
 
@@ -20,8 +18,6 @@ FONT_SIZE = 8  # pt
 SMALL_FONT_SIZE = 7  # pt
 CAPTION_TOP = -0.03  # below the figure, in figure heights
 
-# One dark and one light colour each, so they also differ in black and white.
-CLASS_COLORS = {ANION_COMPOUND: "#0072B2", INTERMETALLIC: "#E69F00"}  # blue, orange (Okabe-Ito)
 LABELLED_COLOR = "#0072B2"
 UNLABELLED_COLOR = "#595959"
 GRID_COLOR = "#DDDDDD"

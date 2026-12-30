@@ -1,4 +1,4 @@
-"""Draw materials as points and name them: colour for the material class, filled for a label, open for none."""
+"""Draw materials as points and name them: filled for a Tc label, open for none."""
 
 from __future__ import annotations
 
@@ -10,7 +10,15 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.transforms import Bbox
 
-from plots.paper_style import BAND_COLOR, BAND_EDGE_COLOR, BAND_FACTOR, CLASS_COLORS, SMALL_FONT_SIZE, formula_label
+from plots.paper_style import (
+    BAND_COLOR,
+    BAND_EDGE_COLOR,
+    BAND_FACTOR,
+    LABELLED_COLOR,
+    SMALL_FONT_SIZE,
+    UNLABELLED_COLOR,
+    formula_label,
+)
 
 MARKER_SIZE = 4  # pt
 MARKER_EDGE_WIDTH = 0.8  # pt
@@ -28,14 +36,15 @@ NAME_PLACES = (
 
 def draw_points(axes: Axes, materials: pd.DataFrame, x: str, y: str) -> None:
     """Draw each of `materials` at its columns `x` and `y`."""
-    for class_name, color in CLASS_COLORS.items():
-        in_class = materials.loc[materials["material_class"] == class_name]
-        is_labelled = in_class["tc_label"].notna()
-        for rows, face_color in ((in_class.loc[is_labelled], color), (in_class.loc[~is_labelled], "white")):
-            axes.plot(
-                rows[x], rows[y], linestyle="none", marker="o", markersize=MARKER_SIZE,
-                markerfacecolor=face_color, markeredgecolor=color, markeredgewidth=MARKER_EDGE_WIDTH,
-            )
+    is_labelled = materials["tc_label"].notna()
+    for rows, color, face_color in (
+        (materials.loc[is_labelled], LABELLED_COLOR, LABELLED_COLOR),
+        (materials.loc[~is_labelled], UNLABELLED_COLOR, "white"),
+    ):
+        axes.plot(
+            rows[x], rows[y], linestyle="none", marker="o", markersize=MARKER_SIZE,
+            markerfacecolor=face_color, markeredgecolor=color, markeredgewidth=MARKER_EDGE_WIDTH,
+        )
 
 
 def point_handle(color: str, label: str, filled: bool = True) -> Line2D:
@@ -46,14 +55,9 @@ def point_handle(color: str, label: str, filled: bool = True) -> Line2D:
     )
 
 
-def class_handles() -> list[Line2D]:
-    """Return one legend entry per material class."""
-    return [point_handle(color, class_name) for class_name, color in CLASS_COLORS.items()]
-
-
 def label_handles() -> list[Line2D]:
     """Return the legend entries of materials with a Tc label and of those the filter removed."""
-    return [point_handle("black", "label"), point_handle("black", "removed by filter", filled=False)]
+    return [point_handle(LABELLED_COLOR, "label"), point_handle(UNLABELLED_COLOR, "removed by filter", filled=False)]
 
 
 def band_handle(label: str = f"within a factor {BAND_FACTOR}") -> Patch:
