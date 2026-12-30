@@ -1,6 +1,6 @@
 # Project status: Tc labels from DFT exchange
 
-As of 2026-12-28. Update this note when an avenue closes or a new one opens.
+As of 2026-12-30. Update this note when an avenue closes or a new one opens.
 
 ## Big picture
 
@@ -104,7 +104,10 @@ energies (Jain 2011), and by default only oxides and fluorides got them. The run
 `magndata <label> linear-response U` relaxes every material again, so old and new U never
 mix. Not submitted yet; every result above used the old values.
 
-**Which materials are insulators.** Every material is treated alike. The analysis gives no
+**Which materials are insulators.** Every material is treated alike. New ones are taken only
+if Materials Project lists a band gap (decided 2026-12-30). A listed gap of zero proves
+nothing (Cr2O3 and Fe2O3 have one), so real insulators are lost, and the benchmark score
+holds for materials with a computed gap, not for all insulators. The analysis gives no
 label if the lowest ordering, or any other fitted one, has no band gap. The second rule is
 stricter than needed: the loop could leave metallic orderings out of the fit instead. DFT+U
 may open a gap in a real metal; the benchmark must show how often.
@@ -130,9 +133,10 @@ checked on the benchmark.
 
 ## Next
 
-Method: the 44 materials so far are the development set. Freeze the rules and the
-calibration on them (nested cross-validation to choose the calibration), then score
-once on a new random test set.
+Method (decided 2026-12-30): the benchmark is one set, all 54 MAGNDATA materials that pass
+the rules of `select_benchmark.py`, not a random draw. Freeze every rule and threshold
+before they run with the linear-response U. Ten of them were also used in development, and
+the thesis says so; the other 44 have never run. Report the Tc before the calibration first.
 
 1. Restructure, with no change in results (decided 2026-12-10): the exchange matrix is
    the design matrix, so pymatgen should build it in one function, used by the fit,

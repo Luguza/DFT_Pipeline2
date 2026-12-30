@@ -1,44 +1,98 @@
-"""Draw the next benchmark materials from the HTFM MAGNDATA table and write their .mcif files to mcif/.
+"""Write the .mcif file of every MAGNDATA material the benchmark covers to mcif/.
 
-Candidates follow the first chunk's rules: commensurate, every moment on a 3d ion,
-collinear, Tc of at least 30 K and a small primitive cell, and no open-4f element, as 4f
-compounds are out of scope. Formulas already in mcif/ are
-left out. The anion rule splits the candidates into anion compounds and intermetallics,
-a stand-in for insulators and metals before any DFT, and a seeded random draw takes a
-fixed number from each.
+The benchmark covers collinear, commensurate magnets with a computed band gap, all moments
+on 3d ions, no open 4f shell, a Tc of at least 30 K and a small primitive cell. The band
+gap is Materials Project's. A gap of zero there does not show a metal, so some insulators
+are lost.
 
-The table is Prediction_Model's data/magndata/filtered/magndata_filtered.csv: one entry
-per formula, ambient conditions, with the raw .mcif text.
+The input is MAGNDATA's bulk download, unpacked: one .mcif file per entry, named by its label.
 
-Usage, from the repo root: python -m magndata_benchmark.select_benchmark <table>
+Usage, from the repo root: python -m magndata_benchmark.select_benchmark <folder of .mcif files>
 """
 
 from __future__ import annotations
 
 import argparse
+import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from mp_api.client import MPRester
+from pymatgen.analysis.structure_matcher import StructureMatcher
 from pymatgen.core import Element, Structure
 from pymatgen.electronic_structure.core import Magmom
-from pymatgen.io.cif import CifParser
+from pymatgen.symmetry.analyzer import SymmetryUndeterminedError
 
 from magndata_benchmark.analyze_benchmark import NONMAGNETIC_MOMENT_THRESHOLD
-from magndata_benchmark.magndata_mcif import MCIF_DIRECTORY, mcif_paths, read_magnetic_structure
+from magndata_benchmark.magndata_mcif import (
+    MCIF_DIRECTORY,
+    nuclear_structure,
+    read_magnetic_structure,
+    transition_temperature,
+)
 
+# LaCrO3 at 2.18 and 6.59 GPa: its Tc there is above the one at ambient pressure.
+HIGH_PRESSURE_LABELS = ("0.416", "0.417")
 # MAGNDATA labels start with 0. for k = 0 and 1. for other commensurate k; 2. and 3. are incommensurate.
 COMMENSURATE_LABEL_PREFIXES = ("0.", "1.")
 MIN_TRANSITION_TEMPERATURE = 30.0  # K
-MAX_PRIMITIVE_ATOMS = 10
+MAX_PRIMITIVE_ATOMS = 20
 # Ce to Yb; La (4f0) and Lu (4f14) have no open 4f shell.
 OPEN_4F_ATOMIC_NUMBERS = range(58, 71)
 
-ANION_ELEMENTS = frozenset({"O", "F", "Cl", "Br", "I", "S", "Se", "Te", "N"})
-ANION_COMPOUND = "anion compound"
-INTERMETALLIC = "intermetallic"
-DRAWS_PER_STRATUM = {ANION_COMPOUND: 25, INTERMETALLIC: 15}
-RANDOM_SEED = 20261211
+
+@dataclass(frozen=True)
+class MagndataEntry:
+    """One MAGNDATA entry: its file, its measured Tc in K and its refined magnetic structure."""
+
+    path: Path
+    transition_temperature: float
+    magnetic_structure: Structure
+
+    @property
+    def label(self) -> str:
+        """The MAGNDATA label, e.g. 0.15."""
+        return self.path.stem
+
+    @property
+    def formula(self) -> str:
+        """The reduced formula."""
+        return self.magnetic_structure.composition.reduced_formula
+
+
+# --- Reading -------------------------------------------------------------------------
+
+
+def read_entries(directory: Path) -> list[MagndataEntry]:
+    """Return the entries in `directory` at ambient pressure with an exact Tc and a structure without partial occupancy."""
+    entries = []
+    for path in sorted(directory.glob("*.mcif")):
+        if path.stem in HIGH_PRESSURE_LABELS:
+            continue
+        try:
+            entry = MagndataEntry(path, transition_temperature(path), read_magnetic_structure(path))
+        except (ValueError, NotImplementedError):  # no exact Tc, or a structure pymatgen cannot read
+            continue
+        if entry.magnetic_structure.is_ordered:
+            entries.append(entry)
+    return entries
+
+
+def highest_transitions(entries: list[MagndataEntry]) -> list[MagndataEntry]:
+    """Return the entry with the highest Tc of each formula: lower ones are transitions between ordered phases."""
+    highest: dict[str, MagndataEntry] = {}
+    for entry in entries:
+        if (
+            entry.formula not in highest
+            or entry.transition_temperature > highest[entry.formula].transition_temperature
+        ):
+            highest[entry.formula] = entry
+    return list(highest.values())
+
+
+# --- Selection -----------------------------------------------------------------------
 
 
 def is_3d_metal(element: Element) -> bool:
@@ -55,62 +109,78 @@ def has_only_3d_moments(magnetic: Structure) -> bool:
     )
 
 
-def stratum(formula_elements: set[str]) -> str:
-    """Return the anion-rule stratum of a compound of `formula_elements`."""
-    return ANION_COMPOUND if formula_elements & ANION_ELEMENTS else INTERMETALLIC
-
-
-def is_candidate(magnetic: Structure) -> bool:
-    """Return whether the refined `magnetic` structure has collinear moments, all on 3d ions, and no open-4f element."""
+def is_in_scope(entry: MagndataEntry) -> bool:
+    """Return whether the magnetism of `entry` is in the benchmark's scope."""
+    magnetic = entry.magnetic_structure
     return (
-        has_only_3d_moments(magnetic)
+        entry.label.startswith(COMMENSURATE_LABEL_PREFIXES)
+        and entry.transition_temperature >= MIN_TRANSITION_TEMPERATURE
+        and has_only_3d_moments(magnetic)
         and Magmom.are_collinear(magnetic.site_properties["magmom"])
         and not any(element.Z in OPEN_4F_ATOMIC_NUMBERS for element in magnetic.composition.elements)
     )
 
 
-def candidates(table: pd.DataFrame) -> pd.DataFrame:
-    """Return the rows of `table` that pass the selection rules and are not yet in mcif/, with their stratum."""
-    taken = {read_magnetic_structure(path).composition.reduced_formula for path in mcif_paths()}
-    # The table's primitive atom count is the primitive nuclear cell's, as in nuclear_structure.
-    passing_table_rules = table[
-        table["entry"].str.startswith(COMMENSURATE_LABEL_PREFIXES)
-        & (table["T_trans"] >= MIN_TRANSITION_TEMPERATURE)
-        & (table["natoms_prim"] <= MAX_PRIMITIVE_ATOMS)
-    ]
-    rows = []
-    for entry, mcif in passing_table_rules[["entry", "mcif"]].itertuples(index=False):
-        magnetic = CifParser.from_str(mcif).parse_structures(primitive=False)[0]
-        if magnetic.composition.reduced_formula in taken or not is_candidate(magnetic):
+def small_nuclear_structures(entries: list[MagndataEntry]) -> dict[str, Structure]:
+    """Return the nuclear structure, by label, of each of `entries` with at most MAX_PRIMITIVE_ATOMS atoms."""
+    structures: dict[str, Structure] = {}
+    for entry in entries:
+        try:
+            nuclear = nuclear_structure(entry.magnetic_structure)
+        except SymmetryUndeterminedError:  # no primitive cell, so it could not be submitted either
             continue
-        elements = {element.symbol for element in magnetic.composition.elements}
-        rows.append({"entry": entry, "formula": magnetic.composition.reduced_formula, "stratum": stratum(elements)})
-    return pd.DataFrame(rows).sort_values("entry", ignore_index=True)
+        if len(nuclear) <= MAX_PRIMITIVE_ATOMS:
+            structures[entry.label] = nuclear
+    return structures
 
 
-def draw(pool: pd.DataFrame) -> pd.DataFrame:
-    """Return DRAWS_PER_STRATUM rows of each stratum of `pool`, drawn with RANDOM_SEED."""
-    generator = np.random.default_rng(RANDOM_SEED)
-    return pd.concat(
-        pool[pool["stratum"] == name].sample(n=count, random_state=generator)
-        for name, count in DRAWS_PER_STRATUM.items()
-    )
+def materials_project_gaps(structures: dict[str, Structure]) -> pd.DataFrame:
+    """Return the most stable matching Materials Project entry of each of `structures`, with its band gap in eV."""
+    formulas = sorted({structure.composition.reduced_formula for structure in structures.values()})
+    with MPRester(mute_progress_bars=True) as mp_rester:
+        documents = mp_rester.materials.summary.search(
+            formula=formulas, fields=["material_id", "structure", "band_gap", "energy_above_hull"]
+        )
+    most_stable_first = sorted(documents, key=lambda document: document.energy_above_hull)
+    matcher = StructureMatcher()
+    rows = []
+    for label, structure in structures.items():
+        match = next((document for document in most_stable_first if matcher.fit(structure, document.structure)), None)
+        if match is not None:
+            rows.append(
+                {
+                    "label": label,
+                    "formula": structure.composition.reduced_formula,
+                    "atoms": len(structure),
+                    "mp_id": str(match.material_id),
+                    "band_gap": match.band_gap,
+                }
+            )
+    return pd.DataFrame(rows)
 
 
 def main() -> None:
-    """Draw the materials and write each one's .mcif to mcif/ under its MAGNDATA label."""
+    """Select the materials, copy each one's .mcif to mcif/ and print how many each step leaves."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("table", type=Path, help="Prediction_Model's magndata_filtered.csv.")
-    table_path: Path = parser.parse_args().table
+    parser.add_argument("directory", type=Path, help="Folder with MAGNDATA's .mcif files.")
+    directory: Path = parser.parse_args().directory
 
-    table = pd.read_csv(table_path, dtype={"entry": str})
-    pool = candidates(table)
-    print(pool["stratum"].value_counts().to_string())
-    chosen = draw(pool)
-    mcif_by_entry = table.set_index("entry")["mcif"]
-    for entry in chosen["entry"]:
-        (MCIF_DIRECTORY / f"{entry}.mcif").write_text(mcif_by_entry[entry], encoding="utf-8")
-    print(chosen.to_string(index=False))
+    entries = read_entries(directory)
+    materials = highest_transitions(entries)
+    in_scope = [entry for entry in materials if is_in_scope(entry)]
+    structures = small_nuclear_structures(in_scope)
+    gaps = materials_project_gaps(structures)
+    selected = gaps[gaps["band_gap"] > 0]
+    for label in selected["label"]:
+        shutil.copyfile(directory / f"{label}.mcif", MCIF_DIRECTORY / f"{label}.mcif")
+
+    print(selected.to_string(index=False))
+    print(f"\n{len(entries):5} entries with an exact Tc and a readable, fully occupied structure")
+    print(f"{len(materials):5} formulas")
+    print(f"{len(in_scope):5} with their magnetism in scope")
+    print(f"{len(structures):5} with at most {MAX_PRIMITIVE_ATOMS} atoms per primitive cell")
+    print(f"{len(gaps):5} in Materials Project")
+    print(f"{len(selected):5} with a band gap")
 
 
 if __name__ == "__main__":

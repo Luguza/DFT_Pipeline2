@@ -11,7 +11,7 @@ from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 
 # Every .mcif in this folder can be submitted; the analysis reads those of submitted flows.
 MCIF_DIRECTORY = Path(__file__).resolve().parent / "mcif"
-# Loose enough to undo the small distortion the ordered phase leaves, as the HTFM table does.
+# Loose enough to undo the small distortion the ordered phase leaves.
 NUCLEAR_SYMPREC = 0.1  # Angstrom
 # Each flow is named "<prefix> <MAGNDATA label> <run>", so the analysis finds it by name.
 FLOW_NAME_PREFIX = "magndata"
@@ -21,8 +21,10 @@ SHELL_LOOP_RUN = "shell loop"
 HUBBARD_RUN = "hubbard u"
 # The run with one linear-response U per magnetic 3d element, also in the relaxation.
 LINEAR_RESPONSE_U_RUN = "linear-response U"
-# The leading number of e.g. `_transition_temperature 225(2)`; the uncertainty is dropped.
-TRANSITION_TEMPERATURE_PATTERN = re.compile(r"_transition_temperature\s+['\"]?([0-9.]+)")
+# The number of e.g. `_transition_temperature 225(2)`; the uncertainty is dropped. No bounds (>293) or ranges (340-440).
+TRANSITION_TEMPERATURE_PATTERN = re.compile(
+    r"^_transition_temperature\s+['\"]?([0-9]*\.?[0-9]+)\s*(?:\([^)]*\))?\s*K?\s*['\"]?\s*$", re.MULTILINE
+)
 
 
 def mcif_paths() -> list[Path]:
@@ -51,7 +53,7 @@ def transition_temperature(mcif_path: Path) -> float:
     """Return the experimental transition temperature in `mcif_path`, in K."""
     match = TRANSITION_TEMPERATURE_PATTERN.search(mcif_path.read_text(encoding="utf-8", errors="ignore"))
     if match is None:
-        raise ValueError(f"{mcif_path} has no _transition_temperature.")
+        raise ValueError(f"{mcif_path} has no exact _transition_temperature.")
     return float(match.group(1))
 
 

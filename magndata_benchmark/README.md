@@ -11,8 +11,24 @@ Monte Carlo scan.
 Each `.mcif` file in [mcif/](mcif/) is one MAGNDATA entry. Its stem is the MAGNDATA
 label, e.g. `0.15`. The file gives the measured magnetic structure and the
 experimental transition temperature. To add a material, drop its `.mcif` file into
-the folder. The submit script reads the folder. The analysis reads the flows that
-were submitted, so a material left out of a run is not in its analysis.
+the folder. The submit script reads the folder. The analysis reads the flows that were
+submitted, so a material left out of a run is not in its analysis.
+
+[select_benchmark.py](select_benchmark.py) selects the benchmark's 54 materials from
+MAGNDATA's bulk download and copies their files to the folder:
+
+```bash
+python -m magndata_benchmark.select_benchmark <folder of .mcif files>
+```
+
+It takes every material that passes these rules, with no random draw:
+
+- an exact Tc of at least 30 K, measured at ambient pressure; of several entries with the
+  same formula, the one with the highest Tc;
+- a structure pymatgen can read, without partial occupancy, and at most 20 atoms per
+  primitive cell;
+- commensurate, collinear moments on 3d ions only, and no open 4f shell;
+- a computed band gap above zero in the most stable matching Materials Project entry.
 
 ## Run it
 
@@ -82,11 +98,9 @@ factor, before and after the calibration:
 
 `plots.plot_benchmark` draws every figure from this table and needs no database: where
 materials are lost, core-hours, labels against experiment, the Tc's before and after the
-calibration, and the Tc error against the Hubbard U, the moments and the fit. Each figure is a PDF and its caption for LaTeX, and a
-PNG with both, next to the table, in the style of [notes/figure_style.md](../notes/figure_style.md):
+calibration, the moments, and the Tc error against the fit. Each figure is a PDF and its
+caption for LaTeX, and a PNG with both, next to the table, in the style of [notes/figure_style.md](../notes/figure_style.md):
 
 ```bash
 python -m plots.plot_benchmark <output dir>
 ```
-
-The funnel and the costs leave out the four hand-picked materials (MnF2, Cr2O3, Fe2O3, NiO).

@@ -10,7 +10,7 @@ it against MAGNDATA and analyses the results.
 - [exchange.py](../exchange.py): builds and submits one exchange flow per material
   (relax, ordering statics, Heisenberg fit, VAMPIRE scan). Settings live at its top.
 - [magndata_benchmark/](../magndata_benchmark/): benchmark on MAGNDATA materials.
-  `select_benchmark.py` draws new materials into `mcif/`; `submit_benchmark.py`
+  `select_benchmark.py` selects new materials into `mcif/`; `submit_benchmark.py`
   submits the shell-loop flows; `analyze_benchmark.py` reads
   their documents, then filters, calibrates and scores the labels.
 - [plots/](../plots/): figures and scenes (benchmark results and error diagnosis, scans,
