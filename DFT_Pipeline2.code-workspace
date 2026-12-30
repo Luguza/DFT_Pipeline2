@@ -5,6 +5,10 @@
 			"path": "."
 		},
 		{
+			"name": "DFT_Pipeline",
+			"path": "../DFT_Pipeline"
+		},
+		{
 			"name": "atomate2",
 			"path": "../atomate2"
 		},
