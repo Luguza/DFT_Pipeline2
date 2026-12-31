@@ -185,8 +185,8 @@ wheels = [
 
 [[package]]
 name = "atomate2"
-version = "0.0.1.post3374+g21fa5ea5"
-source = { git = "ssh://git@github.com/Luguza/atomate2.git?branch=exchange-workflow#21fa5ea59c6ec76c3f07953f6941691c0fab7d36" }
+version = "0.0.1.post3375+g328f9485"
+source = { git = "ssh://git@github.com/Luguza/atomate2.git?branch=exchange-workflow#328f948592ae25c12bbf1518428baf6196ca661e" }
 dependencies = [
     { name = "click" },
     { name = "custodian" },
