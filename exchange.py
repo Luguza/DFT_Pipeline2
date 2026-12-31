@@ -9,6 +9,7 @@ import argparse
 
 from jobflow import Flow
 from jobflow_remote import set_run_config, submit_flow
+from jobflow_remote.config.base import ExecutionConfig
 from mp_api.client import MPRester
 from pymatgen.analysis.magnetism.heisenberg import HeisenbergModel
 from pymatgen.core import Structure
@@ -21,6 +22,8 @@ from atomate2.vasp.jobs.core import RelaxMaker, StaticMaker
 from atomate2.vasp.sets.core import RelaxSetGenerator, StaticSetGenerator
 
 PROJECT = "dft_pipeline2"
+# Names the ctun project of a job in its submit script, where .jfremote/sbatch reads it.
+JOB_RECORD_VARIABLE = "CTUN_PROJECT"
 # Workers of the project config. A job whose name contains a key below runs on that
 # worker; every other job is a Python step of seconds and runs on the login node, so
 # the shell loop's fit after each round does not wait in the Slurm queue.
@@ -89,15 +92,24 @@ def assign_workers(flow: Flow) -> None:
 
 
 def submit_structure(
-    structure: Structure, name: str, relax: bool = True, u_by_metal: dict[str, float] = HUBBARD_U
+    structure: Structure,
+    name: str,
+    relax: bool = True,
+    u_by_metal: dict[str, float] = HUBBARD_U,
+    job_record_project: str = PROJECT,
 ) -> None:
-    """Submit the exchange flow of `structure`; the other arguments are those of `exchange_maker`."""
+    """Submit the exchange flow of `structure`, its Slurm jobs recorded in the ctun project `job_record_project`.
+
+    The other arguments are those of `exchange_maker`.
+    """
     # The flow sets its own moments: ferromagnetic for the relaxation, enumerated for the loop.
     if "magmom" in structure.site_properties:
         structure.remove_site_property("magmom")
     flow = exchange_maker(name, relax, u_by_metal).make(structure)
     assign_workers(flow)
-    submit_flow(flow, worker=PYTHON_WORKER, project=PROJECT)
+    # Jobs the flow creates later inherit this configuration.
+    record_project = ExecutionConfig(export={JOB_RECORD_VARIABLE: job_record_project})
+    submit_flow(flow, worker=PYTHON_WORKER, project=PROJECT, exec_config=record_project)
 
 
 def submit_vampire(model: HeisenbergModel, name: str) -> None:

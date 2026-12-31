@@ -1,0 +1,9 @@
+#!/bin/sh
+# The sbatch the jobflow-remote runner calls on justus2: stores a ctun job record for each job.
+# Install once per .venv, from the repo root: ln -sf ../../.jfremote/sbatch .venv/bin/sbatch
+repo=$(dirname "$(dirname "$(readlink -f "$0")")")
+for submit_script; do :; done  # the last argument
+# Exported by the flow, see JOB_RECORD_VARIABLE in exchange.py.
+project=$(sed -n 's/^export CTUN_PROJECT=//p' "$submit_script" | tail -n 1)
+exec python3 ~/.ctun/bin/sbatch_recorder.py --sbatch /usr/bin/sbatch \
+    --project "${project:-dft_pipeline2}" --repo "$repo" -- "$@"

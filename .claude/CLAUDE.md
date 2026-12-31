@@ -58,6 +58,8 @@ All DFT runs and all DB reads happen on justus2. The jobflow-remote project
 - From Git Bash, set `MSYS_NO_PATHCONV=1` and write remote paths as `~/...`.
 - Light DB-read analyses may run on the login node. Anything heavier goes through Slurm.
 - Submitting jobs spends compute: confirm with the user first unless they asked for it.
+- The runner's jobs get their ctun project from [.jfremote/sbatch](../.jfremote/sbatch),
+  linked into `.venv/bin`. Set the link again after rebuilding `.venv` (command in the file).
 
 ### Code reaches the cluster only through git
 
