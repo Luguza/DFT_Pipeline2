@@ -23,9 +23,8 @@ from magndata_benchmark.magndata_mcif import (
     read_magnetic_structure,
 )
 
-# The ctun projects of the Slurm jobs of the two runs.
-RELAXED_JOB_RECORDS = "dft_pipeline2/magndata_benchmark/linear_response_u/relaxed"
-EXPERIMENTAL_JOB_RECORDS = "dft_pipeline2/magndata_benchmark/linear_response_u/experimental"
+# The ctun project of the two runs; each has its own project in it.
+JOB_RECORD_PROJECT = "dft_pipeline2/magndata_benchmark/linear_response_u"
 
 
 def has_flow(controller: JobController, mcif_path: Path, run: str) -> bool:
@@ -40,11 +39,16 @@ def submit(controller: JobController, mcif_path: Path, relax: bool) -> None:
     if has_flow(controller, mcif_path, run):
         print(f"{name}: already submitted, skipped", flush=True)
         return
+    structure = nuclear_structure(read_magnetic_structure(mcif_path))
+    geometry = "relaxed" if relax else "experimental"
     submit_structure(
-        nuclear_structure(read_magnetic_structure(mcif_path)),
+        structure,
         name=name,
         relax=relax,
-        job_record_project=RELAXED_JOB_RECORDS if relax else EXPERIMENTAL_JOB_RECORDS,
+        job_record_project=f"{JOB_RECORD_PROJECT}/{geometry}",
+        job_record_note=(
+            f"{structure.reduced_formula} ({mcif_path.stem}), {geometry} structure: MAGNDATA benchmark, linear-response U"
+        ),
     )
     print(f"submitted {name}", flush=True)
 

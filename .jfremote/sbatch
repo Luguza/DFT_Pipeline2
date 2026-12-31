@@ -3,7 +3,8 @@
 # Install once per .venv, from the repo root: ln -sf ../../.jfremote/sbatch .venv/bin/sbatch
 repo=$(dirname "$(dirname "$(readlink -f "$0")")")
 for submit_script; do :; done  # the last argument
-# Exported by the flow, see JOB_RECORD_VARIABLE in exchange.py.
+# Exported by the flow, see job_record_config in exchange.py. The note is in single quotes.
 project=$(sed -n 's/^export CTUN_PROJECT=//p' "$submit_script" | tail -n 1)
+note=$(sed -n "s/^export CTUN_NOTE='\(.*\)'$/\1/p" "$submit_script" | tail -n 1)
 exec python3 ~/.ctun/bin/sbatch_recorder.py --sbatch /usr/bin/sbatch \
-    --project "${project:-dft_pipeline2}" --repo "$repo" -- "$@"
+    --project "${project:-dft_pipeline2}" --note "$note" --repo "$repo" -- "$@"

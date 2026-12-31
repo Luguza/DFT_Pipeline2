@@ -6,6 +6,7 @@ Usage: python exchange.py <mp-id> [<mp-id> ...]
 from __future__ import annotations
 
 import argparse
+import shlex
 
 from jobflow import Flow
 from jobflow_remote import set_run_config, submit_flow
@@ -22,8 +23,6 @@ from atomate2.vasp.jobs.core import RelaxMaker, StaticMaker
 from atomate2.vasp.sets.core import RelaxSetGenerator, StaticSetGenerator
 
 PROJECT = "dft_pipeline2"
-# Names the ctun project of a job in its submit script, where .jfremote/sbatch reads it.
-JOB_RECORD_VARIABLE = "CTUN_PROJECT"
 # Workers of the project config. A job whose name contains a key below runs on that
 # worker; every other job is a Python step of seconds and runs on the login node, so
 # the shell loop's fit after each round does not wait in the Slurm queue.
@@ -91,16 +90,24 @@ def assign_workers(flow: Flow) -> None:
         set_run_config(flow, name_filter=job_name, worker=worker)
 
 
+def job_record_config(project: str, note: str) -> ExecutionConfig:
+    """Return the configuration that writes `project` and `note` to a submit script, where .jfremote/sbatch reads them."""
+    # jobflow-remote writes the values unquoted.
+    return ExecutionConfig(export={"CTUN_PROJECT": project, "CTUN_NOTE": shlex.quote(note)})
+
+
 def submit_structure(
     structure: Structure,
     name: str,
     relax: bool = True,
     u_by_metal: dict[str, float] = HUBBARD_U,
     job_record_project: str = PROJECT,
+    job_record_note: str = "",
 ) -> None:
-    """Submit the exchange flow of `structure`, its Slurm jobs recorded in the ctun project `job_record_project`.
+    """Submit the exchange flow of `structure`.
 
-    The other arguments are those of `exchange_maker`.
+    ctun records its Slurm jobs in `job_record_project` with `job_record_note`. The other
+    arguments are those of `exchange_maker`.
     """
     # The flow sets its own moments: ferromagnetic for the relaxation, enumerated for the loop.
     if "magmom" in structure.site_properties:
@@ -108,8 +115,8 @@ def submit_structure(
     flow = exchange_maker(name, relax, u_by_metal).make(structure)
     assign_workers(flow)
     # Jobs the flow creates later inherit this configuration.
-    record_project = ExecutionConfig(export={JOB_RECORD_VARIABLE: job_record_project})
-    submit_flow(flow, worker=PYTHON_WORKER, project=PROJECT, exec_config=record_project)
+    record_config = job_record_config(job_record_project, job_record_note)
+    submit_flow(flow, worker=PYTHON_WORKER, project=PROJECT, exec_config=record_config)
 
 
 def submit_vampire(model: HeisenbergModel, name: str) -> None:
