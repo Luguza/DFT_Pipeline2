@@ -108,3 +108,25 @@ pymatgen-core (materialsproject/pymatgen-core):
   fork branch `luguza/tetrahedron-generating-vectors`), not merged as of 2026-12-08.
   Cherry-picked into the pinned branch `luguza/atomate2-exchange-workflow` (2026-12-08);
   drop it on the next rebase once #344 is merged.
+
+## Temporary: sort the jobs of FeF3 and CoF3 (delete this section once done)
+
+The four flows of FeF3 (0.581) and CoF3 (0.334), submitted 2026-12-31, started before the
+flows passed their ctun project and note. Their first jobs are sorted, but later ones
+land in the ctun project `dft_pipeline2` (or `.../linear_response_u`) without a note.
+Flows submitted later sort themselves.
+
+When all four flows have finished:
+
+1. Read the Slurm job IDs of each flow from the jobflow-remote database: the jobs whose
+   `uuid` is in the flow's `jobs`, field `remote.process_id`, without worker `login_justus2`.
+2. For each flow, run
+   `ctun -t justus2 jobs edit <ids> --project <project> --note "<note>"` with
+   - project `dft_pipeline2/magndata_benchmark/linear_response_u/relaxed`, or `.../experimental`
+     for the flows named `... experimental structure`;
+   - note `FeF3 (0.581), <variant>: linear-response U, Fe 4.38 eV, first material on jobflow-remote 1.0.2`
+     or `CoF3 (0.334), <variant>: linear-response U, Co 4.60 eV, to compare with the earlier run with the Materials Project U`,
+     where `<variant>` is `relaxed` or `experimental structure`.
+
+   The user approved this project and these notes on 2026-12-31.
+3. Check with `ctun -t justus2 projects list`, then delete this section and commit.
