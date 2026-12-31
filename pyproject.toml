@@ -11,7 +11,7 @@ dependencies = [
     "dash-cytoscape>=1.0.2",
     "emmet-core>=0.87.1",
     "jobflow>=0.3.1",
-    "jobflow-remote[gui]",
+    "jobflow-remote[gui]>=1.0.2",
     "mp-api>=0.46.0",
     "pytest>=9.0.3",
     "python-fasthtml<0.13",
@@ -22,7 +22,6 @@ dependencies = [
 atomate2 = { git = "ssh://git@github.com/Luguza/atomate2.git", branch = "exchange-workflow" }
 pymatgen = { git = "ssh://git@github.com/Luguza/pymatgen.git", branch = "luguza/atomate2-exchange-workflow" }
 pymatgen-core = { git = "ssh://git@github.com/Luguza/pymatgen-core.git", branch = "luguza/atomate2-exchange-workflow" }
-jobflow-remote = { git = "ssh://git@github.com/Luguza/jobflow-remote.git", branch = "develop" }
 
 [dependency-groups]
 slides = [

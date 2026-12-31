@@ -38,8 +38,8 @@ Read in this order:
 ## Dependencies
 
 `pyproject.toml` pins the user's forks by branch: atomate2 `exchange-workflow`,
-pymatgen and pymatgen-core `luguza/atomate2-exchange-workflow`, jobflow-remote
-`develop`. Local clones sit next to this repo (`../atomate2`, `../pymatgen`,
+pymatgen and pymatgen-core `luguza/atomate2-exchange-workflow`. jobflow-remote is the
+official PyPI release. Local clones sit next to this repo (`../atomate2`, `../pymatgen`,
 `../pymatgen-core`). A change there reaches this repo only after a push and a
 `uv lock --upgrade-package <name>`.
 
