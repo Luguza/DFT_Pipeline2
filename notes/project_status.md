@@ -117,10 +117,17 @@ vectors (atomate2 #1528 review point). Needs pymatgen-core #344 (ISMEAR −5 fix
 pinned fork branch until merged). Its effect on the energies is unshown: MnF2 hardly
 depends on the mesh, so a metal or a non-diagonal supercell must show it.
 
-**Wrong DFT ground states (MnTe, CoO, NiO).** The DFT's lowest ordering is not
+**Wrong DFT ground states (MnTe, CoO).** The DFT's lowest ordering is not
 MAGNDATA's. A wrong ground state gives a wrong label whatever the fit. Candidate
 causes: the U values, an ordering the enumeration misses, or the wrong relaxation
 basin. Not investigated.
+
+NiO and MnO are not such cases (checked 2026-12-31). The loop computes MAGNDATA's
+ordering, and it lies only 0.04–0.05 meV per magnetic ion above the lowest one, in the
+shell-loop and both linear-response-U runs. In both orderings all second neighbours are
+antiparallel and J1 cancels, so the J1-J2 model cannot tell them apart. The analysis
+now reports this energy (`magndata_ordering_energy`) instead of a yes or no on the
+lowest ordering alone.
 
 **Moment stability as a filter (undecided).** Dropping a material when more than 10 %
 of its orderings are unstable would hit 2 of 17 materials with a gap but 14 of 24
@@ -145,7 +152,7 @@ the thesis says so; the other 44 have never run. Report the Tc before the calibr
    `design_matrix` duplicate it now. atomate2 should map each candidate onto the
    parent once. Open: candidates have no energy, and the mapping depends on the shell
    count. Check against the shell-loop run's Tc and statics.
-2. Explain the wrong ground states.
+2. Explain the wrong ground states of MnTe and CoO.
 3. Check the MAGNDATA-free filter on the benchmark.
 4. Run 30–50 MAGNDATA materials with known Tc (running since 2026-12-17, 40 materials). Report the labelled share
    of the insulators, mean error factor and geometric standard deviation of the labels and the
@@ -156,5 +163,4 @@ the thesis says so; the other 44 have never run. Report the Tc before the calibr
 
 ## Not checked
 
-The U values used, whether the enumeration contains NiO's MAGNDATA ordering, and the
-four "shell loop cheap mc" VAMPIRE flows (2026-12-11) of unknown origin.
+The U values used and the four "shell loop cheap mc" VAMPIRE flows (2026-12-11) of unknown origin.

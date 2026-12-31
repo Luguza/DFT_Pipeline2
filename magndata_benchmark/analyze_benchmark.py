@@ -56,8 +56,9 @@ IN_PROGRESS_STATES = (FlowState.WAITING, FlowState.READY, FlowState.RUNNING)
 RUN_TIME_FIELDS = ["start_time", "end_time"]
 
 SECONDS_PER_HOUR = 3600.0
+MEV_PER_EV = 1000.0
 # Induced moments on non-magnetic species (e.g. Sn in FeSn) below this are ignored when
-# the DFT's lowest ordering is compared with MAGNDATA's.
+# a fitted ordering is compared with MAGNDATA's.
 NONMAGNETIC_MOMENT_THRESHOLD = 0.2  # muB
 # A static and a fitted ordering are the same calculation if their total energies agree this well.
 SAME_ENERGY_TOLERANCE = 1e-6  # eV
@@ -116,7 +117,7 @@ class MaterialDiagnostics:
     formula: str
     experimental_tc: float  # K
     input_space_group: int
-    found_magndata_ordering: bool | None  # None without an exchange document
+    magndata_ordering_energy: float | None  # meV per magnetic ion above the lowest ordering; None if not fitted
     has_hubbard_u: bool | None  # None without a completed static
     failed_statics: int
     core_hours: float
@@ -197,12 +198,8 @@ def diagnose(controller: JobController, flow: FlowInfo) -> MaterialDiagnostics:
         formula=nuclear.composition.reduced_formula,
         experimental_tc=transition_temperature(mcif_path),
         input_space_group=SpacegroupAnalyzer(nuclear, symprec=NUCLEAR_SYMPREC).get_space_group_number(),
-        found_magndata_ordering=(
-            None
-            if document is None
-            else CollinearMagneticStructureAnalyzer(
-                lowest_ordering(document.heisenberg_model), threshold_nonmag=NONMAGNETIC_MOMENT_THRESHOLD
-            ).matches_ordering(magndata)
+        magndata_ordering_energy=(
+            None if document is None else energy_above_lowest(document.heisenberg_model, magndata)
         ),
         has_hubbard_u=has_hubbard_u(controller, flow),
         failed_statics=count_failed_round_statics(flow),
@@ -317,9 +314,21 @@ def model_ground_state_matches_dft(scan: VampireOutput) -> bool:
     return least_ordered >= MIN_GROUND_STATE_ORDER
 
 
-def lowest_ordering(model: HeisenbergModel) -> Structure:
-    """Return the DFT's lowest-energy ordering of `model`, all ions with their output moments."""
-    return model.structures[int(np.argmin(model.energies_per_magnetic_ion))]
+def energy_above_lowest(model: HeisenbergModel, magnetic_structure: Structure) -> float | None:
+    """Return how far the DFT puts the ordering of `magnetic_structure` above the lowest one of `model`.
+
+    In meV per magnetic ion; None if `model` was not fitted to that ordering.
+    """
+    matching_energies = [
+        energy
+        for ordering, energy in zip(model.structures, model.energies_per_magnetic_ion, strict=True)
+        if CollinearMagneticStructureAnalyzer(
+            ordering, threshold_nonmag=NONMAGNETIC_MOMENT_THRESHOLD
+        ).matches_ordering(magnetic_structure)
+    ]
+    if not matching_energies:
+        return None
+    return (min(matching_energies) - min(model.energies_per_magnetic_ion)) * MEV_PER_EV
 
 
 def mean_moment(model: HeisenbergModel) -> float:
