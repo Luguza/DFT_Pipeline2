@@ -107,10 +107,18 @@ mix. Not submitted yet; every result above used the old values.
 **Which materials are insulators.** Every material is treated alike. New ones are taken only
 if Materials Project lists a band gap (decided 2026-12-30). A listed gap of zero proves
 nothing (Cr2O3 and Fe2O3 have one), so real insulators are lost, and the benchmark score
-holds for materials with a computed gap, not for all insulators. The analysis gives no
-label if the lowest ordering, or any other fitted one, has no band gap. The second rule is
-stricter than needed: the loop could leave metallic orderings out of the fit instead. DFT+U
+holds for materials with a computed gap, not for all insulators. DFT+U
 may open a gap in a real metal; the benchmark must show how often.
+
+**Metallic orderings and wasted statics** (decided 2027-01-01). The analysis gives no label if
+the lowest of all computed orderings has no band gap. The loop leaves any other metallic
+ordering out of the fit, and queues no more statics once more than a third of them failed or
+were left out. Refits of 31 finished flows with a gap: 8 had a metallic higher ordering. Without
+it, MnPS3, Cr2S3 and CrN keep enough orderings and their mean-field Tc moves by at most 1.3 %;
+the other 5 (CoF3, MnPSe3, RbCoBr3, Ba2Mn3(SbO)2, SrMnBi2) have too few left. The third is a
+start value from the same flows. CoF3 stays without a label: Co3+ converges to several
+electronic states, or not at all, with the old and the new U. Its two linear-response-U flows
+were stopped on 2027-01-01. The DFT settings stay the same for all materials.
 
 **Commensurate k-point meshes.** The loop uses the parent mesh as VASP generating
 vectors (atomate2 #1528 review point). Needs pymatgen-core #344 (ISMEAR −5 fix; on the
@@ -160,6 +168,26 @@ the thesis says so; the other 44 have never run. Report the Tc before the calibr
    compute budget.
 5. Alongside: merge the upstream pieces (atomate2 #1528, pymatgen #4786, the cutoff in
    shells).
+
+   Draft for the text of #1528 (numbers from 2027-01-01; update them after the rerun):
+
+   ```markdown
+   **Why the loop checks the leave-one-out R²**
+
+   Each round fits few orderings with almost as many parameters, so the plain R² can be high even if the model predicts nothing. The loop therefore checks how well a fit to all other orderings predicts the one left out. This needs no extra DFT.
+
+   49 finished test fits, with a limit of 0.95:
+
+   - 36 pass both, e.g. NiO: plain R² 0.9998, leave-one-out R² 0.997.
+   - 7 fail both, e.g. BaYCo2O5: 0.43 and -2.7.
+   - 6 pass only the plain R², e.g. Sr(MnAs)2 (14 orderings, 7 parameters): 0.98 and -29; Mn3GaC (5 orderings, 4 parameters): 0.99 and -4.6.
+
+   So the plain R² would have accepted 6 of the 13 fits that the leave-one-out R² rejects.
+   ```
+
+   The 6: La(MnAu2)2, CrN, MnPSe3, Ca(MnGe)2, Mn3GaC and Sr(MnAs)2, all run without U. The 36
+   are final fits of a loop that goes on until the leave-one-out R² reaches 0.95, so they
+   favour agreement; the fits of earlier rounds are not checked.
 
 ## Not checked
 

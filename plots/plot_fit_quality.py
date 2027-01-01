@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
 
-from magndata_benchmark.analyze_benchmark import MIN_CROSS_VALIDATED_R_SQUARED, log_errors
+from magndata_benchmark.analyze_benchmark import MIN_LEAVE_ONE_OUT_R_SQUARED, log_errors
 from plots.material_points import (
     band_handle,
     dashed_line_handle,
@@ -31,11 +31,11 @@ def plot_fit_quality(materials: pd.DataFrame, directory: Path) -> None:
     """Plot the Tc error factor of `materials` against 1 - R² of their fit, into `directory`."""
     with_tc = materials.loc[materials["monte_carlo_tc"].notna()]
     errors = log_errors(with_tc["monte_carlo_tc"].to_numpy(), with_tc["experimental_tc"].to_numpy())
-    with_tc = with_tc.assign(error_factor=np.exp(errors), fit_error=1 - with_tc["cross_validated_r_squared"])
+    with_tc = with_tc.assign(error_factor=np.exp(errors), fit_error=1 - with_tc["leave_one_out_r_squared"])
 
     figure, axes = plt.subplots(figsize=(TEXT_WIDTH, FIGURE_HEIGHT))
     axes.axhspan(1 / BAND_FACTOR, BAND_FACTOR, facecolor=BAND_COLOR, edgecolor=BAND_EDGE_COLOR, linewidth=0.5)
-    axes.axvline(1 - MIN_CROSS_VALIDATED_R_SQUARED, color="black", linewidth=0.8, linestyle="--")
+    axes.axvline(1 - MIN_LEAVE_ONE_OUT_R_SQUARED, color="black", linewidth=0.8, linestyle="--")
     draw_points(axes, with_tc, "fit_error", "error_factor")
 
     axes.set_xscale("log")
@@ -46,7 +46,7 @@ def plot_fit_quality(materials: pd.DataFrame, directory: Path) -> None:
     axes.yaxis.set_minor_locator(NullLocator())
     axes.set_xlabel(r"Cross-validation error of the Heisenberg fit, $1 - R^2_\mathrm{CV}$")
     axes.set_ylabel(r"Error factor of uncalibrated $T_\mathrm{c}$")
-    limit = dashed_line_handle(rf"filter limit, $R^2_\mathrm{{CV}}$ = {MIN_CROSS_VALIDATED_R_SQUARED}")
+    limit = dashed_line_handle(rf"filter limit, $R^2_\mathrm{{LOO}}$ = {MIN_LEAVE_ONE_OUT_R_SQUARED}")
     handles = [*label_handles(), band_handle(), limit]
     figure.legend(handles=handles, loc="outside upper center", ncols=len(handles))
 

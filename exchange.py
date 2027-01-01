@@ -38,6 +38,8 @@ WORKER_BY_JOB_NAME = {
 # More and slower SCF steps, so the statics of frustrated orderings converge.
 SCF_SETTINGS: dict[str, object] = {"NELM": 300, "ALGO": "Normal"}
 D_ORBITAL = 2  # VASP's LDAUL
+# Start value: finished flows that gave a usable fit had at most 20 % unusable statics, rejected ones at least 44 %.
+MAX_UNUSABLE_SHARE = 1 / 3
 # U - J of every magnetic 3d element, whatever the anion: mean linear-response values of
 # Moore et al., Phys. Rev. Materials 8, 014409 (2024), Table V.
 HUBBARD_U = {"V": 3.52, "Cr": 2.30, "Mn": 4.05, "Fe": 4.38, "Co": 4.60, "Ni": 5.17, "Cu": 6.41}  # eV
@@ -76,6 +78,9 @@ def exchange_maker(name: str, relax: bool, u_by_metal: dict[str, float] = HUBBAR
         ),
         relax_maker=relax_maker(scf_settings) if relax else None,
         vampire_maker=vampire_maker(),
+        # Only insulators are in scope; where the gap closes, the energy is not only exchange.
+        drop_metallic_orderings=True,
+        max_unusable_share=MAX_UNUSABLE_SHARE,
     )
 
 

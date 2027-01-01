@@ -70,12 +70,11 @@ Then it does three things.
 **Filter.** A material gives no label if it fails any of these rules:
 
 - the relaxed parent has a different space group from the MAGNDATA structure;
-- the DFT's lowest ordering has no band gap: the Heisenberg model needs fixed local
+- the lowest of all computed orderings has no band gap: the Heisenberg model needs fixed local
   moments, so labels are limited to magnetic insulators;
-- another ordering in the fit has no band gap;
 - the mean moment is below 1 muB, so the magnetism is itinerant;
 - it has fewer than 2 stable statics per fitted parameter;
-- its cross-validated R² is below 0.9;
+- its leave-one-out R² is below 0.9;
 - it has no scan, the model's Monte Carlo ground state is not the DFT's lowest
   ordering, or the scan shows no transition.
 

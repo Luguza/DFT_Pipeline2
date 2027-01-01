@@ -60,8 +60,6 @@ MEV_PER_EV = 1000.0
 # Induced moments on non-magnetic species (e.g. Sn in FeSn) below this are ignored when
 # a fitted ordering is compared with MAGNDATA's.
 NONMAGNETIC_MOMENT_THRESHOLD = 0.2  # muB
-# A static and a fitted ordering are the same calculation if their total energies agree this well.
-SAME_ENERGY_TOLERANCE = 1e-6  # eV
 
 # Filter start values, tuned on the benchmark.
 MIN_STATICS_PER_PARAMETER = 2
@@ -69,7 +67,7 @@ MIN_STATICS_PER_PARAMETER = 2
 # Heisenberg model's scope.
 MIN_GROUND_STATE_MOMENT = 1.0  # muB
 # Start value, to be set on the relaxed benchmark run.
-MIN_CROSS_VALIDATED_R_SQUARED = 0.9
+MIN_LEAVE_ONE_OUT_R_SQUARED = 0.9
 # Smallest material magnetisation at the scan's lowest temperature for the model's
 # Monte Carlo ground state to count as the DFT's lowest ordering.
 MIN_GROUND_STATE_ORDER = 0.9
@@ -91,9 +89,8 @@ class ExchangeDiagnostics:
     stable_statics: int  # those whose moments stay near the lowest ordering's
     shells: int
     fitted_parameters: int  # E0 and the J's
-    ground_state_band_gap: float  # eV, of the DFT's lowest ordering
-    metallic_orderings: int  # fitted orderings without a band gap
-    cross_validated_r_squared: float
+    ground_state_band_gap: float  # eV, of the lowest of all computed orderings, fitted or not
+    leave_one_out_r_squared: float
     scanned: bool
     model_ground_state_matches_dft: bool
     mean_moment: float  # muB, of the DFT's lowest ordering
@@ -208,7 +205,7 @@ def diagnose(controller: JobController, flow: FlowInfo) -> MaterialDiagnostics:
         exchange=(
             None
             if document is None
-            else diagnose_exchange(document, fitted_band_gaps(controller, flow, document.heisenberg_model))
+            else diagnose_exchange(document, round_static_outputs(controller, flow))
         ),
     )
 
@@ -239,26 +236,30 @@ def relaxation_start(controller: JobController, flow: FlowInfo) -> Structure:
     return started
 
 
-def fitted_band_gaps(controller: JobController, flow: FlowInfo, model: HeisenbergModel) -> np.ndarray:
-    """Return the band gap of each ordering `model` was fitted to, in eV, from its static in `flow`."""
-    statics = [
+def round_static_outputs(controller: JobController, flow: FlowInfo) -> list[OutputDoc]:
+    """Return the output of each completed static of the exchange loop of `flow`."""
+    return [
         OutputDoc.model_validate(controller.get_job_output(db_id=db_id, load=True)["output"])
         for db_id, name, state in zip(flow.db_ids, flow.job_names, flow.job_states, strict=True)
         if is_round_static(name) and state == JobState.COMPLETED
     ]
-    band_gaps = []
-    for energy in model.energies:
-        static = next(
-            (s for s in statics if s.energy is not None and abs(s.energy - energy) < SAME_ENERGY_TOLERANCE), None
-        )
-        if static is None or static.bandgap is None:
-            raise ValueError(f"No static of {flow.name} gives the band gap of the ordering at {energy} eV.")
-        band_gaps.append(static.bandgap)
-    return np.array(band_gaps)
 
 
-def diagnose_exchange(document: ExchangeDocument, band_gaps: np.ndarray) -> ExchangeDiagnostics:
-    """Return the diagnostics of the loop in `document`, of its model's scan and of its orderings' `band_gaps`."""
+def lowest_band_gap(statics: list[OutputDoc]) -> float:
+    """Return the band gap, in eV, of the static of `statics` with the lowest energy per atom."""
+    energies_per_atom = []
+    for static in statics:
+        if static.energy is None or static.structure is None:
+            raise ValueError("A completed static has no energy or structure.")
+        energies_per_atom.append(static.energy / len(static.structure))
+    band_gap = statics[int(np.argmin(energies_per_atom))].bandgap
+    if band_gap is None:
+        raise ValueError("The lowest static has no band gap.")
+    return band_gap
+
+
+def diagnose_exchange(document: ExchangeDocument, statics: list[OutputDoc]) -> ExchangeDiagnostics:
+    """Return the diagnostics of the loop in `document`, of its model's scan and of its `statics`."""
     model = document.heisenberg_model
     scan = document.vampire_output
     return ExchangeDiagnostics(
@@ -270,9 +271,8 @@ def diagnose_exchange(document: ExchangeDocument, band_gaps: np.ndarray) -> Exch
         stable_statics=len(model.structures),
         shells=document.shells,
         fitted_parameters=len(model.ex_params),
-        ground_state_band_gap=float(band_gaps[np.argmin(model.energies_per_magnetic_ion)]),
-        metallic_orderings=int(np.sum(band_gaps == 0)),
-        cross_validated_r_squared=model.cross_validated_r_squared,
+        ground_state_band_gap=lowest_band_gap(statics),
+        leave_one_out_r_squared=model.leave_one_out_r_squared,
         scanned=scan is not None,
         model_ground_state_matches_dft=scan is not None and model_ground_state_matches_dft(scan),
         mean_moment=mean_moment(model),
@@ -360,11 +360,9 @@ def failed_rules(row: MaterialDiagnostics) -> list[str]:
     rules = {
         "space group changed": row.input_space_group != exchange.parent_space_group,
         "metallic": exchange.ground_state_band_gap == 0,
-        # The J's, and so the Tc, include these orderings; without them the model needs a new fit and scan.
-        "metallic ordering fitted": exchange.ground_state_band_gap > 0 and exchange.metallic_orderings > 0,
         "moment too small": exchange.mean_moment < MIN_GROUND_STATE_MOMENT,
         "too few statics": exchange.stable_statics < MIN_STATICS_PER_PARAMETER * exchange.fitted_parameters,
-        "fit poor": exchange.cross_validated_r_squared < MIN_CROSS_VALIDATED_R_SQUARED,
+        "fit poor": exchange.leave_one_out_r_squared < MIN_LEAVE_ONE_OUT_R_SQUARED,
         "not scanned": not exchange.scanned,
         "model ground state differs": exchange.scanned and not exchange.model_ground_state_matches_dft,
         "no transition": exchange.scanned and exchange.monte_carlo_tc is None,
