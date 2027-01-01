@@ -1,6 +1,6 @@
 # Project status: Tc labels from DFT exchange
 
-As of 2026-12-30. Update this note when an avenue closes or a new one opens.
+As of 2027-01-01. Update this note when an avenue closes or a new one opens.
 
 ## Big picture
 
@@ -100,9 +100,30 @@ MnO and NiO so far.
 **The Hubbard U.** Since 2026-12-28 [exchange.py](../exchange.py) gives V to Cu one U each,
 whatever the anion: U − J from linear response (Moore 2024, Table V, oxides), fixed before
 any new Tc is seen. The Materials Project values used before were fitted to oxide reaction
-energies (Jain 2011), and by default only oxides and fluorides got them. The run
-`magndata <label> linear-response U` relaxes every material again, so old and new U never
-mix. Not submitted yet; every result above used the old values.
+energies (Jain 2011), and by default only oxides and fluorides got them. Every result above
+used the old values. First results with the new U are in the table below. On the four
+materials with both runs (relaxed), the mean error factor is 1.18 with the old U and 1.30
+with the new one, mostly from NiO and VClO. The new U stays: choosing it by these Tc's would
+tune it on the test set.
+
+**Experimental or relaxed structure** (decided 2027-01-01). The main benchmark computes on the
+experimental structure (`magndata <label> linear-response U experimental structure`), which
+keeps the error of a relaxed geometry out of the Tc. The relaxed run
+(`magndata <label> linear-response U`) stays as a test of the sensitivity to the geometry.
+Tc / Tc_exp, with the Monte Carlo Tc times (S+1)/S before the calibration; ΔV is the volume
+change of the relaxation with the new U:
+
+| Material | Old U, relaxed | New U, relaxed | New U, experimental | ΔV |
+| --- | --- | --- | --- | --- |
+| MnF2 | 1.15 | 1.11 | 1.18 | +0.8 % |
+| MnO | 0.74 | 0.70 | 0.72 | +0.6 % |
+| NiO | 0.99 | 1.27 | 1.14 | −2.7 % |
+| VClO | 0.82 | 0.70 | 1.04 | +5.1 % |
+| FeF3 | not run | 1.38 | 1.51 | −2.9 % |
+
+Mean error factor with the new U: 1.32 relaxed, 1.24 experimental; without VClO 1.29 for both.
+VClO is layered: relaxation stretches c by 2.6 % and halves J2 (−1.35 to −0.68 meV). Why J2
+halves is not checked, nor is the Monte Carlo noise of these Tc's.
 
 **Which materials are insulators.** Every material is treated alike. New ones are taken only
 if Materials Project lists a band gap (decided 2026-12-30). A listed gap of zero proves
@@ -150,7 +171,7 @@ checked on the benchmark.
 
 Method (decided 2026-12-30): the benchmark is one set, all 54 MAGNDATA materials that pass
 the rules of `select_benchmark.py`, not a random draw. Freeze every rule and threshold
-before they run with the linear-response U. Ten of them were also used in development, and
+before they run with the linear-response U on the experimental structures. Ten of them were also used in development, and
 the thesis says so; the other 44 have never run. Report the Tc before the calibration first.
 
 1. Restructure, with no change in results (decided 2026-12-10): the exchange matrix is

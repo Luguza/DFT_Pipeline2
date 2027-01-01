@@ -1,8 +1,8 @@
-"""Submit the exchange flow of .mcif files in mcif/, on the relaxed or on the experimental structure.
+"""Submit the exchange flow of .mcif files in mcif/, on the experimental or on the relaxed structure.
 
 A material that already has a flow in this run is skipped.
 
-Usage, from the repo root: python -m magndata_benchmark.submit_benchmark [<label> ...] [--no-relax]
+Usage, from the repo root: python -m magndata_benchmark.submit_benchmark [<label> ...] [--relax]
 With no label, every .mcif in mcif/ is submitted.
 """
 
@@ -57,14 +57,14 @@ def main() -> None:
     """Submit one exchange flow per chosen .mcif in mcif/."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("labels", nargs="*", help="MAGNDATA labels, e.g. 0.15.")
-    parser.add_argument("--no-relax", action="store_true", help="Compute on the experimental structure.")
+    parser.add_argument("--relax", action="store_true", help="Relax the experimental structure first.")
     arguments = parser.parse_args()
     labels = set(arguments.labels)
 
     controller = JobController.from_project_name(PROJECT)
     for path in mcif_paths():
         if not labels or path.stem in labels:
-            submit(controller, path, relax=not arguments.no_relax)
+            submit(controller, path, relax=arguments.relax)
 
 
 if __name__ == "__main__":

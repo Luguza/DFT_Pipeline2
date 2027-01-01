@@ -1,7 +1,7 @@
 """Plot the computed against the measured magnetic moment of every material.
 
-The computed moment is that of the DFT's lowest ordering, or of the ferromagnetic relaxation
-where no exchange fit exists. The measured one is MAGNDATA's.
+The computed moment is that of the DFT's lowest ordering, so materials without an exchange
+fit are left out. The measured one is MAGNDATA's.
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ def plot_moments(materials: pd.DataFrame, directory: Path) -> None:
     """Plot the computed against the measured moment of `materials` into `directory`."""
     with_moments = materials.assign(
         measured_moment=materials["entry"].map(measured_moment),
-        computed_moment=materials["mean_moment"].fillna(materials["ferromagnetic_mean_moment"]),
+        computed_moment=materials["mean_moment"],
     ).dropna(subset=["computed_moment"])
 
     figure, axes = plt.subplots(figsize=(TEXT_WIDTH, FIGURE_HEIGHT))
@@ -76,7 +76,7 @@ def caption(with_moments: pd.DataFrame) -> str:
     too_small = (with_moments["computed_moment"] < with_moments["measured_moment"]).sum()
     return (
         "Computed against measured magnetic moment. Measured moments are from MAGNDATA. Computed ones are from the "
-        "lowest ordering, or from the ferromagnetic relaxation where no exchange fit exists. Materials off by more "
+        "lowest ordering; materials without an exchange fit are left out. Materials off by more "
         rf"than {NAMED_DIFFERENCE} $\mu_\mathrm{{B}}$ are named. The computed moment is too small for {too_small} of "
         f"{len(with_moments)} materials."
     )

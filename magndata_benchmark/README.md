@@ -34,20 +34,22 @@ It takes every material that passes these rules, with no random draw:
 
 Run both scripts from the repo root on justus2, where the jobflow-remote database is.
 
-1. Submit one flow per material, named `magndata <label> linear-response U`.
+1. Submit one flow per material, named
+   `magndata <label> linear-response U experimental structure`.
    Leave out the labels to submit every material:
 
    ```bash
    python -m magndata_benchmark.submit_benchmark [<label> ...]
    ```
 
-   Each flow relaxes the material first, with the same U as its statics: one value per
-   magnetic 3d element, whatever the anion (`HUBBARD_U` in [exchange.py](../exchange.py)).
+   Each flow computes on the experimental structure, so no error of a relaxed geometry
+   enters the Tc. U has one value per magnetic 3d element, whatever the anion
+   (`HUBBARD_U` in [exchange.py](../exchange.py)).
 
-   Add `--no-relax` to compute on the experimental structure instead. These flows are named
-   `magndata <label> linear-response U experimental structure`, so both runs exist side by
-   side. Analyse each into its own folder; the second one with
-   `--runs "linear-response U experimental structure"`.
+   Add `--relax` to test how sensitive the Tc is to the geometry: the flow then relaxes the
+   material first, with the same U. These flows are named `magndata <label> linear-response U`,
+   so both runs exist side by side. Analyse them into their own folder with
+   `--runs "linear-response U"`.
 
 2. When the flows have finished, analyse them:
 
@@ -55,7 +57,7 @@ Run both scripts from the repo root on justus2, where the jobflow-remote databas
    python -m magndata_benchmark.analyze_benchmark <output dir>
    ```
 
-   It reads the `linear-response U` run. To read the older runs with the Materials Project
+   It reads the `linear-response U experimental structure` run. To read the older runs with the Materials Project
    U, add `--runs "shell loop" "hubbard u"`: a later run replaces an earlier one's material
    once its flow has finished.
    The analysis only reads from the database. You can change a rule or a threshold
@@ -69,7 +71,7 @@ Then it does three things.
 
 **Filter.** A material gives no label if it fails any of these rules:
 
-- the relaxed parent has a different space group from the MAGNDATA structure;
+- the parent the loop used has a different space group from the MAGNDATA structure;
 - the lowest of all computed orderings has no band gap: the Heisenberg model needs fixed local
   moments, so labels are limited to magnetic insulators;
 - the mean moment is below 1 muB, so the magnetism is itinerant;

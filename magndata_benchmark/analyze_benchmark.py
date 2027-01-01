@@ -30,9 +30,9 @@ from emmet.core.tasks import OutputDoc
 from atomate2.common.schemas.exchange import ExchangeDocument, StopReason
 from exchange import PROJECT
 from magndata_benchmark.magndata_mcif import (
+    EXPERIMENTAL_STRUCTURE_RUN,
     FLOW_NAME_PREFIX,
     HUBBARD_RUN,
-    LINEAR_RESPONSE_U_RUN,
     NUCLEAR_SYMPREC,
     SHELL_LOOP_RUN,
     label_of_flow,
@@ -426,7 +426,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output_directory", type=Path, help="Folder for the table and the calibration.")
     parser.add_argument(
-        "--runs", nargs="+", default=[LINEAR_RESPONSE_U_RUN],
+        "--runs", nargs="+", default=[EXPERIMENTAL_STRUCTURE_RUN],
         help=f"Runs to read, e.g. '{SHELL_LOOP_RUN}' '{HUBBARD_RUN}'. A later run replaces an earlier one's material.",
     )
     arguments = parser.parse_args()
